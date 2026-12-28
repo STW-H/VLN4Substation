@@ -1,0 +1,333 @@
+diff --git a/examples/gaussian_viewer.py b/examples/gaussian_viewer.py
+index a6a8fbe..03548a9 100644
+--- a/examples/gaussian_viewer.py
++++ b/examples/gaussian_viewer.py
+@@ -25,7 +25,7 @@ import magnum as mn
+ import numpy as np
+ from magnum import shaders, text
+ from magnum.platform.glfw import Application
+-from matplotlib import cm
++import matplotlib
+ 
+ import habitat_sim
+ from habitat_sim import physics
+@@ -66,11 +66,16 @@ class GaussianViewer(Application):
+         start_time: Optional[float] = None,
+         time_rate: float = 1.0,
+         autoplay: Optional[bool] = None,
++        start_position: Optional[list] = None,
++        start_yaw_deg: float = 0.0,
++        fps: float = 24.0,
+     ) -> None:
+         self.gaussian_file = gaussian_file
+         self.dataset = dataset
+         self.scene = scene
+         self.enable_physics = enable_physics
++        self.start_position = start_position
++        self.start_yaw_deg = start_yaw_deg
+ 
+         # Initialize logging early so INFO logs in initialization are visible
+         LoggingContext.reinitialize_from_env()
+@@ -81,8 +86,14 @@ class GaussianViewer(Application):
+         configuration.title = "Habitat-GS Viewer"
+         configuration.size = (window_width, window_height)
+         Application.__init__(self, configuration)
++        # Explicit VSync prevents the continuous redraw loop from monopolizing
++        # the X11 event thread, which GNOME can otherwise label as unresponsive
++        # even while rendering remains visually smooth.
++        self.swap_interval = 1
+         
+-        self.fps: float = 60.0
++        if not math.isfinite(fps) or fps <= 0.0:
++            raise ValueError(f"fps must be a positive finite value, got {fps}")
++        self.fps: float = float(fps)
+ 
+         # Time controls for simulator Gaussian time, used by animated assets.
+         self.current_time: float = start_time if start_time is not None else 0.0
+@@ -120,7 +131,7 @@ class GaussianViewer(Application):
+         self.depth_min = 0.1
+         self.depth_max = 10.0
+         # Use Spectral_r (reversed) so near is red, far is blue
+-        self.colormap = cm.get_cmap('Spectral')
++        self.colormap = matplotlib.colormaps.get_cmap('Spectral')
+         
+         # Clip percentiles for depth filtering
+         self.depth_clip_min_percentile = depth_clip_min_percentile
+@@ -337,8 +348,13 @@ class GaussianViewer(Application):
+ 
+         # Set initial agent state
+         agent_state = habitat_sim.AgentState()
+-        agent_state.position = np.array([0.0, 1.5, 3.0])
+-        agent_state.rotation = quat_from_angle_axis(0.0, np.array([0, 1, 0]))
++        agent_state.position = np.array(
++            self.start_position if self.start_position is not None else [0.0, 1.5, 3.0],
++            dtype=np.float32,
++        )
++        agent_state.rotation = quat_from_angle_axis(
++            math.radians(float(self.start_yaw_deg)), np.array([0, 1, 0])
++        )
+         self.default_agent.set_state(agent_state)
+         self.previous_mouse_point = mn.Vector2i(
+             self.framebuffer_size[0] // 2,
+@@ -442,7 +458,7 @@ class GaussianViewer(Application):
+         except Exception:
+             pass
+         if Timer.prev_frame_duration > 0.0:
+-            return Timer.prev_frame_duration
++            return min(Timer.prev_frame_duration, 1.0 / self.fps)
+         return 1.0 / 30.0
+ 
+     def _apply_play_state(self, play: bool) -> None:
+@@ -494,6 +510,7 @@ class GaussianViewer(Application):
+ 
+     def draw_event(self) -> None:
+         """Main drawing loop."""
++        frame_started = time.perf_counter()
+         agent_acts_per_sec = self.fps
+ 
+         # Clear framebuffer
+@@ -502,7 +519,11 @@ class GaussianViewer(Application):
+         )
+ 
+         # Handle agent actions
+-        self.time_since_last_update += Timer.prev_frame_duration
++        # The viewer is event-driven while idle, so prev_frame_duration may
++        # include seconds or minutes with no rendered frame. Never convert that
++        # idle gap into a burst of movement actions when a key is pressed.
++        movement_dt = min(max(Timer.prev_frame_duration, 0.0), 1.0 / self.fps)
++        self.time_since_last_update += movement_dt
+         num_agent_actions: int = self.time_since_last_update * agent_acts_per_sec
+         self.move_and_look(int(num_agent_actions))
+ 
+@@ -552,10 +573,22 @@ class GaussianViewer(Application):
+         mn.gl.default_framebuffer.bind()
+         self.draw_text()
+ 
++        # Enforce the configured render-rate ceiling. VSync alone only limits
++        # rendering to the monitor refresh rate (commonly 60/120/144 Hz).
++        remaining = 1.0 / self.fps - (time.perf_counter() - frame_started)
++        if remaining > 0.0:
++            time.sleep(remaining)
++
+         # Swap buffers
+         self.swap_buffers()
+         Timer.next_frame()
+-        self.redraw()
++        # Stay event-driven while the scene is idle. Unconditionally queuing
++        # another frame keeps the X11 thread in a permanent busy redraw loop
++        # and can make GNOME report a false "not responding" state. Continuous
++        # redraw is still required while movement, physics, or GS playback is
++        # active; pointer/key callbacks request their own redraws as well.
++        if any(self.pressed.values()) or self.simulating or self.time_playing:
++            self.redraw()
+ 
+     def draw_contact_debug(self, debug_line_render: Any) -> None:
+         """Draw active contact points and normals."""
+@@ -1106,6 +1139,13 @@ class GaussianViewer(Application):
+ 
+         # Update movement keys
+         if key in self.pressed:
++            if not self.pressed[key]:
++                # Start a fresh movement interval. Without this reset, the
++                # first frame after an idle period can replay the whole idle
++                # duration and make the camera jump a large distance.
++                self.time_since_last_update = 1.0 / self.fps
++                Timer.prev_frame_time = time.time()
++                Timer.prev_frame_duration = 0.0
+             self.pressed[key] = True
+         
+         event.accepted = True
+@@ -1595,6 +1635,25 @@ def main() -> int:
+         action="store_true",
+         help="Enable physics and NavMesh (requires dataset+scene mode for stage)",
+     )
++    parser.add_argument(
++        "--start-position",
++        type=float,
++        nargs=3,
++        metavar=("X", "Y", "Z"),
++        help="Initial agent position in Habitat coordinates",
++    )
++    parser.add_argument(
++        "--start-yaw-deg",
++        type=float,
++        default=0.0,
++        help="Initial agent yaw in degrees",
++    )
++    parser.add_argument(
++        "--fps",
++        type=float,
++        default=24.0,
++        help="Maximum interactive render frame rate (default: 24)",
++    )
+ 
+     args = parser.parse_args()
+ 
+@@ -1640,6 +1699,9 @@ def main() -> int:
+         time_rate=args.time_rate,
+         autoplay=args.playback,
+         enable_physics=bool(args.enable_physics),
++        start_position=args.start_position,
++        start_yaw_deg=args.start_yaw_deg,
++        fps=args.fps,
+     )
+     if viewer.sim is None:
+         return 1
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 19da409..4d6d77e 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -26,9 +26,10 @@ if(BUILD_WITH_CUDA)
+   project(esp LANGUAGES C CXX CUDA)
+   find_library(CUDART_LIBRARY cudart ${CMAKE_CUDA_IMPLICIT_LINK_DIRECTORIES})
+   # Set default CUDA architectures for all CUDA targets
+-  # Support common GPUs: Volta (70), Turing (75), Ampere (80, 86), Ada (89), Hopper (90)
++  # This local workstation has an Ada RTX 4060 and CUDA 13, whose nvcc no longer
++  # accepts older architectures such as compute_70.
+   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+-    set(CMAKE_CUDA_ARCHITECTURES "70;75;80;86;90" CACHE STRING "CUDA architectures to build for")
++    set(CMAKE_CUDA_ARCHITECTURES "89" CACHE STRING "CUDA architectures to build for")
+   endif()
+ else()
+   project(esp LANGUAGES C CXX)
+diff --git a/src/esp/CMakeLists.txt b/src/esp/CMakeLists.txt
+index 2ed150a..9837c31 100644
+--- a/src/esp/CMakeLists.txt
++++ b/src/esp/CMakeLists.txt
+@@ -592,15 +592,17 @@ if(BUILD_WITH_CUDA)
+   target_include_directories(
+     gaussian_rasterizer_kernels 
+     PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}
++            $ENV{CONDA_PREFIX}/include
+     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/gfx/gaussian_cuda_rasterizer
+            ${CMAKE_CURRENT_SOURCE_DIR}/gfx_batch/cuda_helpers
+   )
+   target_compile_features(gaussian_rasterizer_kernels PUBLIC cxx_std_17)
+-  # Set CUDA architecture flags for 3DGS
++  # Set CUDA architecture flags for 3DGS. This local build targets the Ada
++  # RTX 4060; CUDA 13 rejects older defaults such as compute_70.
+   set_target_properties(gaussian_rasterizer_kernels PROPERTIES 
+     CUDA_SEPARABLE_COMPILATION ON
+     CUDA_RESOLVE_DEVICE_SYMBOLS ON
+-    CUDA_ARCHITECTURES "70;75;80;86;90"
++    CUDA_ARCHITECTURES "89"
+   )
+ 
+   target_link_libraries(habitat_sim PUBLIC noise_model_kernels gaussian_rasterizer_kernels ${CUDART_LIBRARY})
+diff --git a/src/esp/gfx/gaussian_cuda_rasterizer/flip_kernels.cu b/src/esp/gfx/gaussian_cuda_rasterizer/flip_kernels.cu
+index 76bab4b..0d33969 100644
+--- a/src/esp/gfx/gaussian_cuda_rasterizer/flip_kernels.cu
++++ b/src/esp/gfx/gaussian_cuda_rasterizer/flip_kernels.cu
+@@ -1,6 +1,5 @@
+ #include "flip_kernels.h"
+ #include <cuda_runtime.h>
+-#include <surface_functions.h>
+ #include <cstring>
+ 
+ // CUDA kernel to convert planar RGB to interleaved RGBA and write directly to
+diff --git a/src/esp/gfx_batch/cuda_helpers/HelperCuda.h b/src/esp/gfx_batch/cuda_helpers/HelperCuda.h
+index 752abf2..0f42fd1 100644
+--- a/src/esp/gfx_batch/cuda_helpers/HelperCuda.h
++++ b/src/esp/gfx_batch/cuda_helpers/HelperCuda.h
+@@ -1056,13 +1056,6 @@ inline int gpuDeviceInit(int devID) {
+   cudaDeviceProp deviceProp;
+   checkCudaErrors(cudaGetDeviceProperties(&deviceProp, devID));
+ 
+-  if (deviceProp.computeMode == cudaComputeModeProhibited) {
+-    fprintf(stderr,
+-            "Error: device is running in <Compute Mode Prohibited>, no threads "
+-            "can use ::cudaSetDevice().\n");
+-    return -1;
+-  }
+-
+   if (deviceProp.major < 1) {
+     fprintf(stderr, "gpuDeviceInit(): GPU device does not support CUDA.\n");
+     exit(EXIT_FAILURE);
+@@ -1076,15 +1069,7 @@ inline int gpuDeviceInit(int devID) {
+ 
+ // This function returns the best GPU (with maximum GFLOPS)
+ inline int gpuGetMaxGflopsDeviceId() {
+-  int current_device = 0, sm_per_multiproc = 0;
+-  int max_perf_device = 0;
+-  int device_count = 0, best_SM_arch = 0;
+-  int devices_prohibited = 0;
+-
+-  unsigned long long max_compute_perf = 0;
+-  cudaDeviceProp deviceProp;
+-  cudaGetDeviceCount(&device_count);
+-
++  int device_count = 0;
+   checkCudaErrors(cudaGetDeviceCount(&device_count));
+ 
+   if (device_count == 0) {
+@@ -1094,69 +1079,7 @@ inline int gpuGetMaxGflopsDeviceId() {
+     exit(EXIT_FAILURE);
+   }
+ 
+-  // Find the best major SM Architecture GPU device
+-  while (current_device < device_count) {
+-    cudaGetDeviceProperties(&deviceProp, current_device);
+-
+-    // If this GPU is not running on Compute Mode prohibited, then we can add it
+-    // to the list
+-    if (deviceProp.computeMode != cudaComputeModeProhibited) {
+-      if (deviceProp.major > 0 && deviceProp.major < 9999) {
+-        best_SM_arch = MAX(best_SM_arch, deviceProp.major);
+-      }
+-    } else {
+-      devices_prohibited++;
+-    }
+-
+-    current_device++;
+-  }
+-
+-  if (devices_prohibited == device_count) {
+-    fprintf(stderr,
+-            "gpuGetMaxGflopsDeviceId() CUDA error: all devices have compute "
+-            "mode prohibited.\n");
+-    exit(EXIT_FAILURE);
+-  }
+-
+-  // Find the best CUDA capable GPU device
+-  current_device = 0;
+-
+-  while (current_device < device_count) {
+-    cudaGetDeviceProperties(&deviceProp, current_device);
+-
+-    // If this GPU is not running on Compute Mode prohibited, then we can add it
+-    // to the list
+-    if (deviceProp.computeMode != cudaComputeModeProhibited) {
+-      if (deviceProp.major == 9999 && deviceProp.minor == 9999) {
+-        sm_per_multiproc = 1;
+-      } else {
+-        sm_per_multiproc =
+-            _ConvertSMVer2Cores(deviceProp.major, deviceProp.minor);
+-      }
+-
+-      unsigned long long compute_perf =
+-          (unsigned long long)deviceProp.multiProcessorCount *
+-          sm_per_multiproc * deviceProp.clockRate;
+-
+-      if (compute_perf > max_compute_perf) {
+-        // If we find GPU with SM major > 2, search only these
+-        if (best_SM_arch > 2) {
+-          // If our device==dest_SM_arch, choose this, or else pass
+-          if (deviceProp.major == best_SM_arch) {
+-            max_compute_perf = compute_perf;
+-            max_perf_device = current_device;
+-          }
+-        } else {
+-          max_compute_perf = compute_perf;
+-          max_perf_device = current_device;
+-        }
+-      }
+-    }
+-
+-    ++current_device;
+-  }
+-
+-  return max_perf_device;
++  return 0;
+ }
+ 
+ // Initialization code to find the best CUDA Device

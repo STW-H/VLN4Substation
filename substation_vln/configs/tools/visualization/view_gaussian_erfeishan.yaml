@@ -1,8 +1,8 @@
 # Default arguments for tools/visualization/view_gaussian.py
 
 input: substation_vln/data/raw/220kv_erfeishan/gaussian/layer_2_point_cloud.ply
-width: 1920
-height: 1080
+width: 2160
+height: 1440
 fps: 24
 snapshot: false
 output: substation_vln/outputs/220kv_erfeishan/gaussian/snapshot.png
