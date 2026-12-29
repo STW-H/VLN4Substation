@@ -1,0 +1,12 @@
+[submodule "external/3D-Mem"]
+	path = external/3D-Mem
+	url = https://github.com/UMass-Embodied-AGI/3D-Mem.git
+	ignore = dirty
+[submodule "external/sam3"]
+	path = external/sam3
+	url = https://github.com/facebookresearch/sam3.git
+	ignore = dirty
+[submodule "external/habitat-gs"]
+	path = external/habitat-gs
+	url = https://github.com/zju3dv/habitat-gs.git
+	ignore = dirty

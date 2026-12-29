@@ -2,7 +2,9 @@
 
 这个项目使用 220 kV 二妃山变电站的点云和 3D Gaussian 场景研究机器狗语义巡视。全局导航根据设备和通行约束选择停靠位姿。局部导航研究如何利用多视角记忆找到设备部件。
 
-目前可以从设备级指令生成分段 A* 路线和终点云台角度，并在 Habitat-GS 中回放。局部导航已接入 SAM 3.1 文本分割、短序列跟踪和 3D-Mem 快照选择。三维定位、探索和拍摄闭环仍待实现。
+目前第一阶段（改进 A* 全局导航与 Habitat-GS 回放）和第二阶段（3DGS RGB-D 渲染、0.5x–5.0x 连续光学变焦、SAM 3.1 感知、局部 3D-Mem 记忆、人工部位标注先验与 Qwen3.5-9B 决策精拍）均已实现并完成单元验证。
+
+> **代码边界说明**：本项目自研代码全部位于 `substation_vln/`；依赖的 3 个第三方开源仓库（`3D-Mem`、`sam3`、`habitat-gs`）通过 Git Submodule 锁定在 [external/](external/README.md)（见 [.gitmodules](.gitmodules)），仅通过 `substation_vln/patches/` 应用最小兼容补丁。
 
 ## 按任务找代码
 
@@ -74,11 +76,14 @@ sudo apt install -y mesa-utils git build-essential
 
 Habitat-GS 对 NVIDIA 驱动、CUDA、PyTorch 和编译器版本较敏感。两台机器如需尽量一致，应使用相同的驱动、CUDA、PyTorch、Habitat-GS commit 和本仓库 commit。
 
-### 2. 克隆本仓库
+### 2. 克隆本仓库与外部子模块
+
+本仓库将 `3D-Mem`、`sam3`、`habitat-gs` 作为 Git Submodule 锁定在 `external/`（详见 [external/README.md](external/README.md)）：
 
 ```bash
 git clone https://github.com/STW-H/VLN4Substation.git
 cd VLN4Substation
+git submodule update --init external/3D-Mem external/sam3
 ```
 
 ### 3. 准备工作区
@@ -91,29 +96,25 @@ conda activate vln
 python -m pip install -e '.[mapping,memory]'
 ```
 
-#### 3D-Mem
+#### 3D-Mem 与 SAM 3.1
 
-以下是 CPU 聚类验证。使用 GPU 处理单帧或连续图像时，请查看 [SAM 3.1 与 3D-Mem 联调](substation_vln/local_navigation/README.md)。
-
-首次获取源码时使用下面的命令。配置文件 [local_navigation.yaml](substation_vln/configs/local_navigation.yaml) 记录了验证过的版本。已有源码的工作区直接执行最后一行即可。
+以下是 CPU 聚类验证。使用 GPU 联调 SAM 3.1 与 3D-Mem 时，请查看 [SAM 3.1 与 3D-Mem 联调](substation_vln/local_navigation/README.md)。
 
 ```bash
-git clone https://github.com/UMass-Embodied-AGI/3D-Mem.git external/3D-Mem
-git -C external/3D-Mem checkout f445e0828a2c5d5845ccdbd0992fc5eed871d19a
+# 如尚未初始化子模块：git submodule update --init external/3D-Mem external/sam3
+git -C external/sam3 apply ../../substation_vln/patches/sam31-multiplex-checkpoint.patch
 python substation_vln/local_navigation/tools/check_3d_mem.py
 ```
 
 #### Habitat-GS
 
-仿真回放需要单独编译 Habitat-GS。以下命令针对 CUDA 13.0、RTX 4090 和 SM 89。其他 GPU 需要调整架构参数，同时核对补丁中的目标架构。已有编译结果时不要重复应用补丁。
+仿真回放与 3DGS RGB-D 渲染需要初始化并编译 `external/habitat-gs` 子模块。以下命令针对 CUDA 13.0、RTX 4090 和 SM 89。其他 GPU 需要调整架构参数，同时核对补丁中的目标架构。已有编译结果时不要重复应用补丁。
 
 ```bash
 python -m pip install torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0 \
   --index-url https://download.pytorch.org/whl/cu130
-git clone https://github.com/zju3dv/habitat-gs.git external/habitat-gs
+git submodule update --init --recursive external/habitat-gs
 cd external/habitat-gs
-git checkout adbc83eba0a4993083d84c705476858477e92da6
-git submodule update --init --recursive
 git apply ../../substation_vln/patches/habitat-gs-rtx4060-cuda13.patch
 CPATH="$CONDA_PREFIX/include${CPATH:+:$CPATH}" \
   CMAKE_ARGS="-DCMAKE_CUDA_ARCHITECTURES=89" \

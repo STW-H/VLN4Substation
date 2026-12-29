@@ -1,5 +1,9 @@
-# Local checkouts, credentials and Python build products
-/external/
+# Local non-submodule external checkouts, credentials and Python build products
+/external/*
+!/external/README.md
+!/external/3D-Mem
+!/external/sam3
+!/external/habitat-gs
 .secrets/
 .env
 __pycache__/
