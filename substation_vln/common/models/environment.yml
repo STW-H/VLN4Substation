@@ -1,0 +1,13 @@
+name: qwen
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - vllm==0.24.0
+      - transformers==5.10.4
+      - numpy==2.3.5
+      - openai==2.54.0
+      - mcp==1.30.0
+      - protobuf==6.33.6

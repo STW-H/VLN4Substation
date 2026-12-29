@@ -85,7 +85,7 @@ s=(r,c,k),
 1. 二维区域目标 A* 先寻找从起点到任意可行目标位置的粗路径；
 2. 将粗路径扩张为走廊，在走廊内执行带机身航向的位姿 A*；若失败，逐步扩大走廊。
 
-最终输出完整路径、终点机器狗位姿、云台 `pan/tilt` 和各项代价。详细公式和实现对应关系见 [improved_astar_technical_design.md](improved_astar_technical_design.md)。
+最终输出完整路径、终点机器狗位姿、云台 `pan/tilt` 和各项代价。详细公式和实现对应关系见 [improved_astar_technical_design.md](../global_navigation/docs/improved_astar_technical_design.md)。
 
 ### 2.4 局部 VLN 解决固定机位难以处理的问题
 
@@ -104,29 +104,36 @@ s=(r,c,k),
 ### 3.1 主要模块
 
 ```text
-tools/preprocessing/
+mapping/tools/
   convert_las_to_real_ply.py
   register_gaussian_to_pointcloud.py
   render_pointcloud_ortho_image.py
-
-tools/annotation/
   annotate.py
   merge_annotation_files.py
-
-tools/tasks/
-  parse_inspection_instruction.py
-
-tools/planning/
   build_planning_map.py
+  view_pointcloud.py
+
+global_navigation/tools/
   run_baseline_astar.py
   build_inspection_goal_regions.py
   run_region_goal_astar.py
+
+global_navigation/src/
+  astar/                  # 固定终点 A*
+  goal_region/            # 目标观测位姿与遮挡检测
+  improved_astar/         # 区域目标位姿搜索
+  planner/                # 分段路线规划接口
+
+inspection/tools/
+  parse_inspection_instruction.py
   run_natural_language_route.py
 
-src/substation_vln/planning/
-  astar/                 # 固定终点普通 A* baseline
-  common/                # 公共栅格、语义代价和输入输出
-  improved_astar/        # 设备几何、目标位姿、遮挡检测和区域目标 A*
+simulation/tools/
+  view_gaussian.py
+  play_planned_route.py
+
+local_navigation/tools/
+  check_3d_mem.py         # 3D-Mem 快照聚类及可选的 SAM 3.1 图像和跟踪测试
 ```
 
 普通 A* 保留为对照算法，不参与改进式目标区域生成。
@@ -174,22 +181,22 @@ DeepSeek 只承担路线任务解析：从自然语言中提取起点、命名�
 
 自然语言路线按照“起点—途经点序列—设备目标位姿区域”逐段执行位姿 A*，最终合并并在 2K 俯视图上展示。
 
-路线结果以系统时间和运动模式命名保存在 `outputs`。`play_planned_route.py` 可将离散路线按固定线速度与角速度插值，并在 Habitat-GS 中以机器人第一人称摄像头播放。播放器读取预处理阶段保存的 Gaussian 到校正后点云变换矩阵，对场景和路线应用同一局部原点及 Z-up 到 Habitat Y-up 转换；到达目标后可继续转动云台至规划的最终 pan/tilt。
+路线结果以系统时间和运动模式命名保存在 `outputs`。`play_planned_route.py` 可将离散路线按固定线速度与角速度插值，并在 Habitat-GS 中以机器人第一人称摄像头播放。播放器读取预处理阶段保存的 Gaussian 到校正后点云变换矩阵，将世界坐标中的相机位姿反变换到原始 Gaussian 坐标系；到达目标后可继续转动云台至规划的最终 pan/tilt。
 
 ## 4. 标准运行顺序
 
 ```bash
-python substation_vln/tools/annotation/annotate.py
-python substation_vln/tools/annotation/merge_annotation_files.py
-python substation_vln/tools/planning/build_planning_map.py
-python substation_vln/tools/planning/build_inspection_goal_regions.py
-python substation_vln/tools/planning/run_natural_language_route.py
+python substation_vln/mapping/tools/annotate.py
+python substation_vln/mapping/tools/merge_annotation_files.py
+python substation_vln/mapping/tools/build_planning_map.py
+python substation_vln/global_navigation/tools/build_inspection_goal_regions.py
+python substation_vln/inspection/tools/run_natural_language_route.py
 ```
 
 设备标注或设备编号改变后，需要重新合并标注、构建规划地图，并使用 `--rebuild-geometry` 重建设备点云几何。只有点云本身改变时才需要 `--rebuild-visibility`。
 
 ## 5. 当前边界与后续工作
 
-当前已经完成二维地图、多起点、设备目标位姿区域、点云中心视线遮挡、分层区域目标位姿 A* 和 DeepSeek 自然语言路线编排。局部 VLN 控制器尚未实现。
+当前已经完成二维地图、多起点、设备目标位姿区域、点云中心视线遮挡、分层区域目标位姿 A* 和 DeepSeek 自然语言路线编排。局部导航通过 SAM 3.1 对一个文本概念进行检测、分割与跟踪，再用 3D-Mem 选择代表帧。已知站内 XY 时可进行空间聚类。由图像恢复目标三维位置、跨序列身份关联、视角决策和拍摄闭环尚未接入。
 
 现有遮挡检测只检查观察区域中心附近的加粗视线通道，不能保证整个设备轮廓完全无遮挡。后续可扩展为多视线可见率，但不应将其与当前已验证的中心视线基线混为一套实验结果。

@@ -1,0 +1,103 @@
+# Configuration for annotation-prior + RGB-D local 3D-Mem inspection with optical zoom gimbal.
+
+site: 220kv_erfeishan
+
+paths:
+  planning_map: substation_vln/outputs/220kv_erfeishan/planning/maps/planning_map.npz
+  planning_metadata: substation_vln/outputs/220kv_erfeishan/planning/maps/planning_map_metadata.json
+  equipment_geometry: substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions/equipment_geometry.json
+  gaussian: substation_vln/data/raw/220kv_erfeishan/gaussian/layer_2_point_cloud.ply
+  registration_json: substation_vln/data/processed/220kv_erfeishan/registration/gaussian_to_pointcloud_transform.json
+  gaussian_stage_link: substation_vln/outputs/220kv_erfeishan/gaussian_playback/erfeishan_registered_source.gs.ply
+  annotations_dir: substation_vln/data/priors/annotations/220kv_erfeishan
+  runs_output_dir: substation_vln/outputs/220kv_erfeishan/local_navigation/runs
+  three_d_mem_config: substation_vln/local_navigation/configs/3d_mem.yaml
+
+robot:
+  length_m: 0.8
+  width_m: 0.4
+  safety_margin_m: 0.05
+  heading_bins: 16
+
+camera:
+  height_m: 1.0
+  width: 1280
+  height: 720
+  pan_min_deg: -180.0
+  pan_max_deg: 180.0
+  tilt_min_deg: -15.0
+  tilt_max_deg: 70.0
+  base_hfov_deg: 90.0
+  min_zoom: 0.5
+  max_zoom: 5.0
+  default_zoom: 1.0
+  zoom_step_factor: 1.25
+  enable_depth: true
+  renderer_gpu_id: 0
+
+local_env:
+  local_radius_margin_m: 8.0
+  fine_step_forward_m: 0.4
+  fine_step_lateral_m: 0.3
+  fine_turn_deg: 22.5
+  gimbal_scan_pan_deg: 30.0
+  gimbal_scan_tilt_deg: 15.0
+  path_step_check_m: 0.1
+
+frontiers:
+  sector_count: 8
+  near_ring_m: [1.5, 3.0]
+  mid_ring_m: [3.0, 6.0]
+  candidate_stride_cells: 4
+  min_obstacle_clearance_m: 0.25
+
+rgbd_projector:
+  equipment_xy_margin_m: 1.5
+  equipment_z_margin_m: 1.0
+  mask_erode_px: 2
+  min_valid_depth_m: 0.3
+  max_valid_depth_m: 30.0
+  min_valid_pixels: 5
+
+memory:
+  part_assoc_distance_m: 0.5
+  landmark_assoc_distance_m: 1.2
+  duplicate_xy_jitter_m: 0.002
+  max_prompt_snapshots: 6
+  random_seed: 0
+
+quality:
+  weights:
+    conf: 0.25
+    scale: 0.25
+    center: 0.30
+    complete: 0.20
+  pass_threshold: 0.75
+  consecutive_pass_frames: 2
+  default_area_ratio_min: 0.015
+  default_area_ratio_opt: 0.06
+  default_area_ratio_max: 0.30
+  default_edge_margin_px: 24
+  edge_penalty_per_side: 0.35
+
+servo:
+  center_angle_tolerance_deg: 5.0
+  max_pan_step_deg: 20.0
+  max_tilt_step_deg: 15.0
+  max_lost_frames: 2
+
+controller:
+  ablation_mode: full_prior   # online_only | annotation_only | full_prior
+  max_total_steps: 15
+  max_fine_steps: 6
+  write_back_history: false
+  detect_other_annotated_parts: true
+  max_context_parts_per_step: 3
+
+qwen:
+  port: 8000
+  max_images: 12
+  prompt_image_max_width: 640
+  max_tokens: 512
+  timeout_s: 120.0
+  retry_on_parse_error: 1

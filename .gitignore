@@ -1,16 +1,24 @@
-external/
+# Local checkouts, credentials and Python build products
+/external/
 .secrets/
 .env
-substation_vln/data/raw/
-substation_vln/data/processed/
-substation_vln/outputs/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+/build/
+/dist/
+
+# Station data, trained models and generated artifacts
+/substation_vln/data/raw/
+/substation_vln/data/processed/
+/substation_vln/outputs/
+/substation_vln/checkpoints/*
+!/substation_vln/checkpoints/README.md
+/RenderOption_*.json
 *.ply
 *.las
 *.laz
 *.pcd
 *.LiData
-__pycache__/
-*.pyc
-.env
-.env.*
-!.env.example

@@ -1,0 +1,14 @@
+diff --git a/sam3/model_builder.py b/sam3/model_builder.py
+index 64c6308..03f0d62 100644
+--- a/sam3/model_builder.py
++++ b/sam3/model_builder.py
+@@ -1119,7 +1119,8 @@ def build_sam3_multiplex_video_predictor(
+ 
+     # Build tracker
+     tracker_model = build_sam3_multiplex_video_model(
+-        checkpoint_path=checkpoint_path,
++        # The merged checkpoint is loaded below, after assembling detector and tracker.
++        checkpoint_path=None,
+         load_from_HF=False,
+         multiplex_count=multiplex_count,
+         use_fa3=use_fa3,

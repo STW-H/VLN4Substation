@@ -1,17 +1,29 @@
-name: habitat-gs
+# Install the Python package from the repository root after activation.
+name: vln
 channels:
   - conda-forge
-  - defaults
 dependencies:
   - python=3.12
   - pip
-  - cmake
-  - numpy
-  - scipy
-  - pillow
-  - matplotlib
+  - glm=0.9.9.8
   - pip:
-      - open3d
+      - cmake==3.31.10
+      - ninja
+      - scikit-build-core
+      - pybind11<3
+      - setuptools<81
+      - wheel
+      - numpy==2.2.6
+      - scipy
+      - Pillow==10.4.0
+      - matplotlib
+      - open3d==0.19.0
+      - opencv-python==4.12.0.88
       - laspy
       - lazrs
-
+      - PyYAML
+      - plyfile
+      - HiPart==1.0.4
+      - treelib
+      - statsmodels
+      - scikit-learn

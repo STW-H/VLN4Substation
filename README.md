@@ -1,56 +1,39 @@
 # VLN4Substation
 
-变电站巡检机器人视觉语言导航研究原型。当前项目围绕 220 kV 二妃山变电站数据，完成点云/3D Gaussian 数据组织、可视化、坐标对齐，并为后续二维地图、可通行区域标注和局部主动观测位姿优化提供基础工具链。
+这个项目使用 220 kV 二妃山变电站的点云和 3D Gaussian 场景研究机器狗语义巡视。全局导航根据设备和通行约束选择停靠位姿。局部导航研究如何利用多视角记忆找到设备部件。
 
-## Main Functionality
+目前可以从设备级指令生成分段 A* 路线和终点云台角度，并在 Habitat-GS 中回放。局部导航已接入 SAM 3.1 文本分割、短序列跟踪和 3D-Mem 快照选择。三维定位、探索和拍摄闭环仍待实现。
 
-当前仓库主要包含：
+## 按任务找代码
 
-```text
-1. LAS/LAZ 点云转换为真实坐标 PLY
-2. 完整点云可视化与坐标轴查看
-3. Habitat-GS 3D Gaussian 渲染查看，脚本自动维护 outputs 下的 Z-up 到 Habitat Y-up 可视化缓存
-4. LAS 点云坐标轴矫正
-5. Gaussian 到完整点云的手工点粗配准 + ICP 精配准
-6. 对齐后的 Gaussian 点云预处理输出
-7. ICP 滤波效果预览
-8. 正射图交互标注与多次标注合并
-9. 规划边界、障碍物、道路和有向/无向路径地图构建
-10. 交互式 baseline A* 链路测试
-11. 相机成像约束下的巡视目标位姿区域生成
-12. 矩形机器狗区域目标位姿 A*
+每个业务模块在自己的 `src/` 下实现算法，`tools/` 提供入口，`configs/` 保存参数，`tests/` 保存测试。以下路径相对于 `substation_vln/`。
+
+| 模块 | 职责 | 常用入口 |
+|---|---|---|
+| [common](substation_vln/common/README.md) | 项目路径、配置加载、[本地 Qwen 图文推理](substation_vln/common/models/README.md) | `config/loader.py`、`models/vlm_client.py` |
+| [mapping](substation_vln/mapping/README.md) | 配准、正射图、标注、地图构建 | `tools/build_planning_map.py` |
+| [global_navigation](substation_vln/global_navigation/README.md) | 第一阶段，观测位姿生成、基线和改进 A* | `tools/run_region_goal_astar.py` |
+| [local_navigation](substation_vln/local_navigation/README.md) | 第二阶段，SAM 3.1 感知和 3D-Mem 快照选择 | `tools/check_3d_mem.py` |
+| [inspection](substation_vln/inspection/README.md) | 指令解析、任务校验、路线编排 | `tools/run_natural_language_route.py` |
+| [simulation](substation_vln/simulation/README.md) | Gaussian 渲染、坐标变换和轨迹回放 | `tools/play_planned_route.py` |
+
+原来的工具已移到所属模块。可查阅[命令迁移表](substation_vln/docs/migration.md)、[算法总览](substation_vln/docs/algorithm_overview.md)和[改进 A* 设计](substation_vln/global_navigation/docs/improved_astar_technical_design.md)。共享的 `data/`、`outputs/`、`patches/` 保持原位。模型权重放在 `checkpoints/`，上游源码放在仓库根目录的 `external/`。
+
+## 在已配置的工作区运行
+
+下列命令都在仓库根目录执行。单元测试和快照检查无需联网、图形窗口或模型密钥。
+
+```bash
+conda activate vln
+python -m unittest discover -s substation_vln -t .
+python substation_vln/local_navigation/tools/check_3d_mem.py
 ```
 
-当前算法思路见：
+如果本地已有二妃山的地图、正射图和设备候选位姿，可直接离线运行全局导航。
 
-```text
-substation_vln/docs/algorithm_overview.md
-```
-
-## Repository Layout
-
-```text
-.
-├── environment.yml                # 本项目工具依赖参考
-├── external/                      # Habitat-GS 等外部依赖，本地准备，不提交 Git
-├── substation_vln/
-│   ├── src/substation_vln/         # 可复用 Python 模块，按功能域组织
-│   │   ├── preprocessing/          # 点云/高斯/坐标预处理基础函数
-│   │   ├── annotation/             # 标注数据结构与交互标注器
-│   │   ├── visualization/          # 点云与高斯可视化基础函数
-│   │   └── planning/               # 路径规划算法，含 A* 与改进 A*
-│   ├── tools/                      # 命令行工具入口，按流程模块分组
-│   │   ├── preprocessing/          # 点云/高斯预处理与配准
-│   │   ├── annotation/             # 标注与标注合并
-│   │   ├── visualization/          # 点云和高斯可视化
-│   │   └── planning/               # 规划地图构建与 A* 测试入口
-│   ├── docs/                       # 算法思路文档
-│   ├── patches/                    # 外部依赖的可复现兼容补丁
-│   ├── configs/                    # 后续实验配置
-│   ├── data/                       # 原始/处理数据在本地；轻量标注文件可提交
-│   └── outputs/                    # 可再生成的可视化和实验输出，不提交 Git
-├── 变电站巡检机器人视觉语言导航研究方案.md
-└── .gitignore
+```bash
+python substation_vln/global_navigation/tools/run_region_goal_astar.py \
+  --equipment '1#duanluqi_1' --start-point suijiqishidian_1 --no-display
 ```
 
 ## 从零复现路径规划与 Habitat-GS 可视化
@@ -74,7 +57,7 @@ LAS + Gaussian
 
 ### 1. 系统准备
 
-当前建议配置为 Ubuntu 24.04、NVIDIA GPU、可用的 CUDA 工具链以及 Miniconda/Anaconda。先确认驱动和 OpenGL：
+本机验证配置为 Ubuntu 22.04、NVIDIA GPU、可用的 CUDA 工具链以及 Miniconda/Anaconda。先确认驱动和 OpenGL：
 
 ```bash
 nvidia-smi
@@ -98,50 +81,47 @@ git clone https://github.com/STW-H/VLN4Substation.git
 cd VLN4Substation
 ```
 
-### 3. 安装 Habitat-GS
+### 3. 准备工作区
 
-`external/` 被 Git 忽略，需要单独准备。当前规划算法由本项目实现，Habitat-GS 负责最终的 Gaussian 第一人称渲染；复现当前流程不要求安装 Habitat-Lab。
+新机器先建立环境。已有 `vln` 环境的用户可跳过创建步骤。使用可编辑安装让 Python 直接加载当前工作区，项目目录移动后重新执行安装命令。
 
 ```bash
-conda create -n habitat-gs python=3.12 cmake=3.27 -y
-conda activate habitat-gs
+conda env create -f environment.yml
+conda activate vln
+python -m pip install -e '.[mapping,memory]'
+```
 
-# 根据本机 CUDA 版本选择匹配的 PyTorch；下列命令与 Habitat-GS README 一致。
-pip install torch torchvision torchaudio \
-  --index-url https://download.pytorch.org/whl/cu121
+#### 3D-Mem
 
-mkdir -p external
+以下是 CPU 聚类验证。使用 GPU 处理单帧或连续图像时，请查看 [SAM 3.1 与 3D-Mem 联调](substation_vln/local_navigation/README.md)。
+
+首次获取源码时使用下面的命令。配置文件 [3d_mem.yaml](substation_vln/local_navigation/configs/3d_mem.yaml) 记录了验证过的版本。已有源码的工作区直接执行最后一行即可。
+
+```bash
+git clone https://github.com/UMass-Embodied-AGI/3D-Mem.git external/3D-Mem
+git -C external/3D-Mem checkout f445e0828a2c5d5845ccdbd0992fc5eed871d19a
+python substation_vln/local_navigation/tools/check_3d_mem.py
+```
+
+#### Habitat-GS
+
+仿真回放需要单独编译 Habitat-GS。以下命令针对 CUDA 13.0、RTX 4090 和 SM 89。其他 GPU 需要调整架构参数，同时核对补丁中的目标架构。已有编译结果时不要重复应用补丁。
+
+```bash
+python -m pip install torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0 \
+  --index-url https://download.pytorch.org/whl/cu130
 git clone https://github.com/zju3dv/habitat-gs.git external/habitat-gs
 cd external/habitat-gs
-
-# 当前 RTX 4060/CUDA 13 工作站使用的已验证版本与兼容补丁。
 git checkout adbc83eba0a4993083d84c705476858477e92da6
 git submodule update --init --recursive
 git apply ../../substation_vln/patches/habitat-gs-rtx4060-cuda13.patch
-
-# 当前可视化不需要 Bullet 物理。
-HABITAT_WITH_CUDA=ON HABITAT_WITH_BULLET=OFF pip install .
+CPATH="$CONDA_PREFIX/include${CPATH:+:$CPATH}" \
+  CMAKE_ARGS="-DCMAKE_CUDA_ARCHITECTURES=89" \
+  HABITAT_WITH_CUDA=ON HABITAT_WITH_BULLET=OFF \
+  python -m pip install --no-build-isolation .
 cd ../..
-```
-
-仓库内补丁包含 RTX 4060 的 `SM 89` 编译目标、CUDA 13 兼容修改，以及本项目 `view_gaussian.py` 使用的 viewer 起点/帧率参数。另一台相同配置的电脑应直接应用；如果 GPU 架构不同，需要先调整补丁中的 `CMAKE_CUDA_ARCHITECTURES`。如果 CUDA 与上述 PyTorch wheel 不匹配，也应按照 Habitat-GS 官方 README 更换 PyTorch 安装命令。严格复现时可记录最终 Habitat-GS 状态：
-
-```bash
-git -C external/habitat-gs rev-parse HEAD
-```
-
-安装本项目其余工具依赖：
-
-```bash
-pip install open3d laspy lazrs pillow matplotlib scipy \
-  opencv-python pyyaml plyfile
-```
-
-仓库中的 `environment.yml` 只描述本项目工具层的主要依赖，不能替代 Habitat-GS/Habitat-Sim 的 CUDA 源码构建。验证安装：
-
-```bash
-python -c "import habitat_sim; print('habitat_sim import OK')"
-python -c "import cv2, laspy, numpy, open3d, scipy; print('project dependencies OK')"
+python -c "import habitat_sim, torch; print(torch.__version__, torch.version.cuda)"
+python -m pip check
 ```
 
 ### 4. 放置原始数据
@@ -156,12 +136,12 @@ substation_vln/data/raw/220kv_erfeishan/
     └── layer_2_point_cloud.ply
 ```
 
-如果文件名或站点名不同，需要同步修改 `substation_vln/configs/tools/` 下各阶段 YAML 的 `paths` 或输入输出字段。
+如果文件名或站点名不同，需要同步修改 `substation_vln/<模块>/configs/` 下各阶段 YAML 的 `paths` 或输入输出字段。
 
 可先独立检查原始 Gaussian 是否能被 Habitat-GS 加载：
 
 ```bash
-python substation_vln/tools/visualization/view_gaussian.py
+python substation_vln/simulation/tools/view_gaussian.py
 ```
 
 该脚本会在 `outputs/` 中维护 Habitat 可用的缓存；原始 PLY 不需要手工改成 `.gs.ply` 文件名。
@@ -169,7 +149,7 @@ python substation_vln/tools/visualization/view_gaussian.py
 ### 5. 恢复点云真实坐标并校正坐标轴
 
 ```bash
-python substation_vln/tools/preprocessing/convert_las_to_real_ply.py \
+python substation_vln/mapping/tools/convert_las_to_real_ply.py \
   --axis-correct
 ```
 
@@ -196,7 +176,7 @@ substation_vln/data/processed/220kv_erfeishan/pointcloud/
 规划和标注使用校正点云坐标，Habitat-GS 使用原始 Gaussian 坐标，因此必须计算二者之间的配准矩阵：
 
 ```bash
-python substation_vln/tools/preprocessing/register_gaussian_to_pointcloud.py
+python substation_vln/mapping/tools/register_gaussian_to_pointcloud.py
 ```
 
 默认先打开校正点云，再打开 Gaussian 点云。需要在两个窗口中按完全相同的编号顺序选择 6 组易辨认且空间分散的对应点。脚本先求相似变换，再运行 ICP 精配准并显示最终复核结果。
@@ -220,7 +200,7 @@ p_axis_corrected_pointcloud = T_gaussian_to_pointcloud · p_raw_gaussian
 可以单独复核 ICP 使用的点云过滤结果：
 
 ```bash
-python substation_vln/tools/preprocessing/register_gaussian_to_pointcloud.py \
+python substation_vln/mapping/tools/register_gaussian_to_pointcloud.py \
   --preview-icp-filter \
   substation_vln/data/processed/220kv_erfeishan/registration/gaussian_to_pointcloud_transform.json
 ```
@@ -228,7 +208,7 @@ python substation_vln/tools/preprocessing/register_gaussian_to_pointcloud.py \
 ### 7. 生成二维俯视正射图
 
 ```bash
-python substation_vln/tools/preprocessing/render_pointcloud_ortho_image.py
+python substation_vln/mapping/tools/render_pointcloud_ortho_image.py
 ```
 
 默认根据校正点云生成 8K 俯视图和像素/世界坐标变换：
@@ -248,7 +228,7 @@ substation_vln/data/processed/220kv_erfeishan/orthophoto/
 启动标注器：
 
 ```bash
-python substation_vln/tools/annotation/annotate.py
+python substation_vln/mapping/tools/annotate.py
 ```
 
 当前规划链路需要标注实际使用的信息：规划边界、障碍物、优先通过区/道路、优先路径、狭窄空间、巡视设备区域和机器人起始点。机器人起始点可一次标注多个点；同一批设备中的每个圆会自动形成独立设备 ID。设备、道路和障碍物等可以分多次保存为 session 文件。
@@ -256,7 +236,7 @@ python substation_vln/tools/annotation/annotate.py
 完成全部 session 后合并：
 
 ```bash
-python substation_vln/tools/annotation/merge_annotation_files.py
+python substation_vln/mapping/tools/merge_annotation_files.py
 ```
 
 规划读取的合并文件为：
@@ -270,13 +250,13 @@ substation_vln/data/annotations/220kv_erfeishan/annotations_merged.json
 ### 9. 离线生成三套规划代价地图
 
 ```bash
-python substation_vln/tools/planning/build_planning_map.py
+python substation_vln/mapping/tools/build_planning_map.py
 ```
 
 脚本读取合并标注，并根据以下三个文件一次性生成 `normal`、`fast`、`safe` 三套代价地图：
 
 ```text
-substation_vln/configs/tools/planning/modes/
+substation_vln/global_navigation/configs/modes/
 ├── normal.yaml
 ├── fast.yaml
 └── safe.yaml
@@ -288,12 +268,12 @@ substation_vln/configs/tools/planning/modes/
 substation_vln/outputs/220kv_erfeishan/planning/maps/
 ```
 
-其中 `planning_map.npz` 同时保存三套 cost map、矩形机器人各航向的可行位姿掩膜以及推荐路径方向场。
+其中 `planning_map.npz` 同时保存三套 cost map、设备掩膜以及推荐路径方向场。各航向的可行位姿掩膜在下一步写入 `inspection_goal_regions.npz`。
 
 ### 10. 生成巡视设备的可行目标位姿区域
 
 ```bash
-python substation_vln/tools/planning/build_inspection_goal_regions.py
+python substation_vln/global_navigation/tools/build_inspection_goal_regions.py
 ```
 
 该步骤会：
@@ -307,7 +287,7 @@ python substation_vln/tools/planning/build_inspection_goal_regions.py
 配置位于：
 
 ```text
-substation_vln/configs/tools/planning/build_inspection_goal_regions.yaml
+substation_vln/global_navigation/configs/build_inspection_goal_regions.yaml
 ```
 
 主要输出位于：
@@ -321,16 +301,16 @@ substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions/
 ### 11. 可选：直接测试区域目标 A*
 
 ```bash
-python substation_vln/tools/planning/run_region_goal_astar.py
+python substation_vln/global_navigation/tools/run_region_goal_astar.py
 ```
 
 也可以指定设备及已标注起点，或随机选择起点：
 
 ```bash
-python substation_vln/tools/planning/run_region_goal_astar.py \
+python substation_vln/global_navigation/tools/run_region_goal_astar.py \
   --equipment 1#duanluqi_1 --start-point suijiqishidian_1
 
-python substation_vln/tools/planning/run_region_goal_astar.py \
+python substation_vln/global_navigation/tools/run_region_goal_astar.py \
   --equipment 1#duanluqi_1 --random-start --random-seed 42
 ```
 
@@ -353,7 +333,7 @@ export DEEPSEEK_API_KEY='your-api-key'
 在以下配置的 `instruction` 字段中填写任务：
 
 ```text
-substation_vln/configs/tools/planning/run_natural_language_route.yaml
+substation_vln/inspection/configs/run_natural_language_route.yaml
 ```
 
 例如：
@@ -366,7 +346,7 @@ instruction: >-
 运行端到端自然语言规划：
 
 ```bash
-python substation_vln/tools/planning/run_natural_language_route.py
+python substation_vln/inspection/tools/run_natural_language_route.py
 ```
 
 DeepSeek 根据自然语言和标注目录解析起点、经过点、终点及 `normal/fast/safe` 运动模式；规划器随后读取对应的离线代价地图并逐段生成路径。结果保存在：
@@ -379,26 +359,26 @@ substation_vln/outputs/220kv_erfeishan/planning/natural_language_route/
 如果只需要生成文件、不打开二维展示窗口：
 
 ```bash
-python substation_vln/tools/planning/run_natural_language_route.py --no-display
+python substation_vln/inspection/tools/run_natural_language_route.py --no-display
 ```
 
 ### 13. 在 Habitat-GS 中播放规划路线
 
 ```bash
-python substation_vln/tools/visualization/play_planned_route.py
+python substation_vln/simulation/tools/play_planned_route.py
 ```
 
 播放器默认选择 `natural_language_route` 输出目录中修改时间最新的 JSON。也可以显式指定路线，避免选到其他测试结果：
 
 ```bash
-python substation_vln/tools/visualization/play_planned_route.py \
+python substation_vln/simulation/tools/play_planned_route.py \
   --route substation_vln/outputs/220kv_erfeishan/planning/natural_language_route/<route>.json
 ```
 
 播放参数位于：
 
 ```text
-substation_vln/configs/tools/visualization/play_planned_route_erfeishan.yaml
+substation_vln/simulation/configs/play_planned_route_erfeishan.yaml
 ```
 
 默认线速度为 `0.5 m/s`、角速度为 `30 deg/s`、帧率为 24 FPS。行驶阶段按 XY 路径切线确定第一人称航向，到达终点后再转到规划得到的机身航向和云台 pan/tilt。控制键为：
@@ -416,8 +396,7 @@ Habitat-GS 当前静态 Gaussian 渲染路径不会可靠应用场景实例的�
 运行测试：
 
 ```bash
-PYTHONPATH=substation_vln/src \
-python -m unittest discover -s substation_vln/tests -p 'test_*.py'
+python -m unittest discover -s substation_vln -t . -p 'test_*.py'
 ```
 
 若某一步提示文件不存在，应按以下依赖顺序检查：
@@ -432,34 +411,8 @@ axis-corrected point cloud
   → Habitat-GS playback
 ```
 
-`data/processed/` 和 `outputs/` 都是本地可再生成目录，默认不提交 Git。所有默认输入输出路径集中在 `substation_vln/configs/tools/`；更换站点或文件名时，应从预处理开始同步修改整条链路的 YAML。
+`data/processed/` 和 `outputs/` 都是本地可再生成目录，默认不提交 Git。所有默认输入输出路径集中在 `substation_vln/<模块>/configs/`；更换站点或文件名时，应从预处理开始同步修改整条链路的 YAML。
 
-## Git Policy
+## 数据与版本管理
 
-点云、高斯文件、渲染输出和外部依赖体积较大，默认不提交到 Git。建议 `.gitignore` 保留：
-
-```gitignore
-external/
-substation_vln/data/raw/
-substation_vln/data/processed/
-substation_vln/outputs/
-*.ply
-*.las
-*.laz
-*.pcd
-*.LiData
-__pycache__/
-*.pyc
-```
-
-仓库主要提交：
-
-```text
-README.md
-environment.yml
-substation_vln/docs/
-substation_vln/patches/
-substation_vln/src/
-substation_vln/tools/
-substation_vln/configs/
-```
+[.gitignore](.gitignore) 排除了外部仓库、原始与处理后数据、模型权重、密钥和实验输出。轻量标注、模块代码、配置、测试与技术文档可以随项目保存。历史实验 JSON 中的绝对路径记录了当时的机器和目录，重放时通过当前配置指定本地场景和路线。
