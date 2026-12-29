@@ -85,7 +85,7 @@ s=(r,c,k),
 1. 二维区域目标 A* 先寻找从起点到任意可行目标位置的粗路径；
 2. 将粗路径扩张为走廊，在走廊内执行带机身航向的位姿 A*；若失败，逐步扩大走廊。
 
-最终输出完整路径、终点机器狗位姿、云台 `pan/tilt` 和各项代价。详细公式和实现对应关系见 [improved_astar_technical_design.md](../global_navigation/docs/improved_astar_technical_design.md)。
+最终输出完整路径、终点机器狗位姿、云台 `pan/tilt` 和各项代价。详细公式和实现对应关系见 [global_navigation_design.md](global_navigation_design.md)。
 
 ### 2.4 局部 VLN 解决固定机位难以处理的问题
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import re
 from typing import Sequence
 
 import numpy as np
@@ -158,7 +159,18 @@ class PriorLoader:
 
         prior_snapshots: list[LocalSnapshot] = []
         if ablation_mode == "full_prior":
+            # Deduplicate by view_id when one view contains multiple boxes of the same part type
+            # (e.g. multiple 套管接头 in a single view).
+            seen_view_ids: set[str] = set()
             for view, part in matched_pairs:
+                if view.view_id in seen_view_ids:
+                    continue
+                seen_view_ids.add(view.view_id)
+                visible_labels = list(dict.fromkeys(p.part_id for p in view.parts))
+                best_score = max(
+                    (p.quality_score for v, p in matched_pairs if v.view_id == view.view_id),
+                    default=part.quality_score,
+                )
                 prior_snapshots.append(
                     LocalSnapshot(
                         snapshot_id=view.view_id,
@@ -168,9 +180,9 @@ class PriorLoader:
                         distance_m=view.distance_m,
                         status=SnapshotStatus.PRIOR_UNVERIFIED,
                         source="historical",
-                        visible_labels=[p.part_id for p in view.parts],
-                        target_score=part.quality_score,
-                        quality_score=part.quality_score,
+                        visible_labels=visible_labels,
+                        target_score=best_score,
+                        quality_score=best_score,
                     )
                 )
 
@@ -214,7 +226,12 @@ class PriorLoader:
         """Append a newly verified inspection view into the equipment's annotation dataset."""
         existing = self.load_dataset(equipment_name)
         views = list(existing.views) if existing is not None else []
-        view_id = f"verified_{len(views) + 1:03d}"
+        max_num = 0
+        for v in views:
+            m = re.fullmatch(r"verified_(\d+)", v.view_id)
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+        view_id = f"verified_{max(max_num, len(views)) + 1:03d}"
         az = azimuth_from_equipment_deg(pose.x, pose.y, (equipment_center_xyz[0], equipment_center_xyz[1]))
         dist = math.hypot(pose.x - equipment_center_xyz[0], pose.y - equipment_center_xyz[1])
         views.append(

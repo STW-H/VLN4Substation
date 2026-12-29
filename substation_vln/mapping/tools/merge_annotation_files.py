@@ -16,9 +16,10 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
 from substation_vln.common.config.paths import (  # noqa: E402
     ANNOTATIONS_ERFEISHAN_DIR,
+    CONFIGS_DIR,
     ANNOTATION_SESSIONS_ERFEISHAN_DIR,
     ORTHOPHOTO_ERFEISHAN_DIR,
 )
@@ -26,7 +27,7 @@ from substation_vln.common.config.paths import (  # noqa: E402
 
 DEFAULT_IMAGE = ORTHOPHOTO_ERFEISHAN_DIR / "axis_corrected_pointcloud_ortho_8k.png"
 DEFAULT_OUTPUT = ANNOTATIONS_ERFEISHAN_DIR / "annotations_merged.json"
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "annotation" / "merge_annotation_files_erfeishan.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "mapping.yaml"
 
 LABEL_TRANSLATIONS = {
     "daolu": "preferred_road",
@@ -311,7 +312,7 @@ def main() -> int:
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="merge_annotations")
 
     parser = argparse.ArgumentParser(description="Merge split 2D annotation JSON files.", parents=[pre_parser])
     parser.add_argument("--annotation-dir", type=Path, default=config_path(config, "annotation_dir", ANNOTATION_SESSIONS_ERFEISHAN_DIR))

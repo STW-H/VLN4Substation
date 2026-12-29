@@ -17,8 +17,9 @@ from substation_vln.simulation.src.rendering.coordinate_transforms import (  # n
     transform_z_up_points_to_habitat_y_up,
 )
 from substation_vln.simulation.src.rendering.habitat_gs import render_gaussian_snapshot  # noqa: E402
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
 from substation_vln.common.config.paths import (  # noqa: E402
+    CONFIGS_DIR,
     DEFAULT_ZUP_GAUSSIAN,
     HABITAT_GS_ROOT,
     HABITAT_GS_VIEWER,
@@ -74,11 +75,11 @@ def habitat_position(position: list[float], already_y_up: bool) -> list[float]:
 
 
 def main() -> int:
-    default_config = Path(__file__).resolve().parents[1] / "configs" / "view_gaussian_erfeishan.yaml"
+    default_config = CONFIGS_DIR / "inspection.yaml"
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=default_config, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="view_gaussian")
 
     parser = argparse.ArgumentParser(description="View a 3DGS PLY using Habitat-GS.", parents=[pre_parser])
     parser.add_argument(

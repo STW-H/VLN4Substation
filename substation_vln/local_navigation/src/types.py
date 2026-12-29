@@ -307,6 +307,7 @@ class PolicyDecision:
     pan_delta_deg: float = 0.0
     tilt_delta_deg: float = 0.0
     zoom: float | None = None
+    elevation: str | None = None  # "low" | "mid" | "high" for explore_frontier when 3D target is unknown
     reason: str = ""
     raw_response: str = ""
     used_fallback: bool = False
@@ -320,6 +321,7 @@ class PolicyDecision:
             "pan_delta_deg": float(self.pan_delta_deg),
             "tilt_delta_deg": float(self.tilt_delta_deg),
             "zoom": round(float(self.zoom), 3) if self.zoom is not None else None,
+            "elevation": self.elevation,
             "reason": self.reason,
             "used_fallback": bool(self.used_fallback),
         }
@@ -334,12 +336,13 @@ class StepRecord:
     pose: LocalPose
     image_path: str
     radar_path: str | None = None
-    collage_path: str | None = None
     detections: list[Detection3D] = field(default_factory=list)
     quality: QualityReport | None = None
     decision: PolicyDecision | None = None
     action_taken: str = ""
     action_success: bool = True
+    travel_distance_m: float = 0.0
+    path_xy: list[tuple[float, float]] = field(default_factory=list)
     notes: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -349,12 +352,13 @@ class StepRecord:
             "pose": self.pose.to_dict(),
             "image_path": self.image_path,
             "radar_path": self.radar_path,
-            "collage_path": self.collage_path,
             "detections": [d.to_dict() for d in self.detections],
             "quality": self.quality.to_dict() if self.quality is not None else None,
             "decision": self.decision.to_dict() if self.decision is not None else None,
             "action_taken": self.action_taken,
             "action_success": bool(self.action_success),
+            "travel_distance_m": round(float(self.travel_distance_m), 4),
+            "path_xy": [[round(float(x), 4), round(float(y), 4)] for x, y in self.path_xy],
             "notes": self.notes,
         }
 
@@ -376,6 +380,8 @@ class InspectionResult:
     final_quality: QualityReport | None
     best_fallback_image_path: str | None
     best_fallback_quality: QualityReport | None
+    total_travel_distance_m: float = 0.0
+    executed_path_xy: list[tuple[float, float]] = field(default_factory=list)
     steps: list[StepRecord] = field(default_factory=list)
     memory_snapshots: list[LocalSnapshot] = field(default_factory=list)
     frontiers: list[LocalFrontier] = field(default_factory=list)
@@ -390,6 +396,10 @@ class InspectionResult:
             "total_steps": int(self.total_steps),
             "vlm_calls": int(self.vlm_calls),
             "elapsed_s": float(self.elapsed_s),
+            "total_travel_distance_m": round(float(self.total_travel_distance_m), 4),
+            "executed_path_xy": [
+                [round(float(x), 4), round(float(y), 4)] for x, y in self.executed_path_xy
+            ],
             "final_pose": self.final_pose.to_dict(),
             "final_image_path": self.final_image_path,
             "final_quality": self.final_quality.to_dict() if self.final_quality else None,

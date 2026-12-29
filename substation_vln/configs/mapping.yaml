@@ -1,0 +1,117 @@
+# Offline mapping & prerequisite preparation tool configurations.
+# Shared site paths and hardware specs are inherited from configs/sites/220kv_erfeishan.yaml.
+
+convert_las:
+  input: "@paths.raw_las"
+  output: "@paths.real_pointcloud"
+  chunk_size: 1000000
+  metadata: "@paths.real_pointcloud_metadata"
+  axis_correct: false
+  axis_output: "@paths.pointcloud"
+  axis_metadata: "@paths.pointcloud_metadata"
+  axis_sample_points: 20000000
+  no_las_view: false
+  view_point_size: 2.0
+
+register_gaussian:
+  pointcloud: "@paths.pointcloud"
+  gaussian: "@paths.gaussian"
+  output: "@paths.registration_json"
+  aligned_gaussian_output: "@paths.aligned_gaussian"
+  aligned_gaussian_metadata: "@paths.aligned_gaussian_metadata"
+  no_save_aligned_gaussian: false
+  num_points: 6
+  pointcloud_sample_points: 0
+  gaussian_sample_points: 1000000
+  correspondences: null
+  preview_icp_filter: null
+  pick_order: pointcloud-first
+  icp_method: point_to_point
+  icp_voxel_size: 0.5
+  max_correspondence_distance: 2.0
+  icp_iterations: 80
+  icp_multiscale: false
+  icp_multiscale_spec: "2.0:5.0,1.0:3.0,0.5:1.5,0.2:0.8"
+  no_icp_filter_target_bounds: false
+  icp_filter_target_bounds_margin: 5.0
+  no_icp_filter_statistical: false
+  no_icp_filter_height: false
+  icp_min_height_above_target_min: 5.0
+  icp_filter_nb_neighbors: 30
+  icp_filter_std_ratio: 2.0
+  no_icp: false
+  no_view: false
+
+render_ortho:
+  input: "@paths.pointcloud"
+  output: "@paths.ortho_image"
+  metadata: "@paths.ortho_metadata"
+  min_resolution: 8192
+  margin: 2.0
+  camera_side: zplus
+  background: [1.0, 1.0, 1.0]
+  chunk_size: 1000000
+  point_radius: 0
+
+view_pointcloud:
+  input: "@paths.pointcloud"
+  voxel_size: 0.0
+  max_points: 0
+  no_center: false
+  no_frame: false
+  info: false
+  save_converted: false
+  converted_output: null
+
+annotate:
+  image: "@paths.ortho_image"
+  metadata: "@paths.ortho_metadata"
+  output: null
+  window_width: 1200
+  window_height: 0
+  disable_dynamic_window_size: false
+  window_resize_debounce_ms: 300.0
+  min_window_width: 320
+  min_window_height: 240
+  allow_free_window_aspect: false
+  initial_view: native
+  line_width: 2
+  label_font_size: 22
+  min_pixel_area: 16.0
+  min_direction_pixel_length: 8.0
+  default_circle_radius_m: 0.5
+  display_interpolation: auto
+  review_max_resolution: 2048
+
+merge_annotations:
+  annotation_dir: "@paths.annotation_sessions_dir"
+  image: "@paths.ortho_image"
+  output: "@paths.annotations_merged"
+  review_max_resolution: 2048
+
+build_planning_map:
+  paths:
+    annotation: "@paths.annotations_merged"
+    output_dir: "@paths.planning_maps_dir"
+  movement_modes: [normal, fast, safe]
+  base_map:
+    resolution_m: 0.05
+    bounds_padding_m: 1.0
+    preferred_path_width_m: 0.5
+  collision:
+    obstacle_inflation_radius_m: 0.4
+  outputs:
+    npz: planning_map.npz
+    metadata: planning_map_metadata.json
+    patrol_points: patrol_points.json
+    robot_start_points: robot_start_points.json
+    equipment_regions: equipment_regions.json
+    boundary_mask_png: boundary_mask.png
+    obstacle_mask_png: obstacle_mask.png
+    inflated_obstacle_mask_png: inflated_obstacle_mask.png
+    free_space_mask_png: free_space_mask.png
+    preferred_road_mask_png: preferred_road_mask.png
+    preferred_path_mask_png: preferred_path_mask.png
+    directed_preferred_path_mask_png: directed_preferred_path_mask.png
+    narrow_space_mask_png: narrow_space_mask.png
+    equipment_mask_png: equipment_mask.png

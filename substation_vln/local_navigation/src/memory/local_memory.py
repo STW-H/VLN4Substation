@@ -45,7 +45,8 @@ def build_dual_ring_sector_frontiers(
     near_ring_m: tuple[float, float] = (1.5, 3.0),
     mid_ring_m: tuple[float, float] = (3.0, 6.0),
     preferred_ring: str = "mid",
-    target_height_fraction_range: tuple[float, float] = (0.3, 0.8),
+    target_xyz: tuple[float, float, float] | None = None,
+    default_tilt_deg: float = 32.0,
     camera_height_m: float = 1.0,
     gimbal_limits: GimbalLimits | None = None,
     default_zoom: float = 1.0,
@@ -53,13 +54,9 @@ def build_dual_ring_sector_frontiers(
     min_obstacle_clearance_m: float = 0.25,
     blocked_sectors: Sequence[str] = (),
 ) -> list[LocalFrontier]:
-    """Generate navigable sector viewpoints around the equipment directly from hard safety masks."""
+    """Generate navigable sector viewpoints around the equipment without presetting equipment height."""
     limits = gimbal_limits or GimbalLimits()
     cx, cy = float(equipment_center_xy[0]), float(equipment_center_xy[1])
-    z_min = float(equipment_bounds_min_xyz[2])
-    z_max = float(equipment_bounds_max_xyz[2])
-    frac_mid = 0.5 * (float(target_height_fraction_range[0]) + float(target_height_fraction_range[1]))
-    target_z = z_min + frac_mid * max(z_max - z_min, 0.2)
 
     # Expand search radii relative to equipment XY half-extent so large transformers are ringed outside their footprint.
     eq_radius = 0.5 * math.hypot(
@@ -144,8 +141,13 @@ def build_dual_ring_sector_frontiers(
                     body_yaw = found_yaw
 
                 pan_deg = limits.clamp_pan(yaw_to_eq - body_yaw)
-                horiz = max(float(cand_dist[k]), 0.25)
-                tilt_deg = limits.clamp_tilt(math.degrees(math.atan2(target_z - camera_height_m, horiz)))
+                if target_xyz is not None:
+                    horiz = max(math.hypot(float(target_xyz[0]) - px, float(target_xyz[1]) - py), 0.25)
+                    tilt_deg = limits.clamp_tilt(
+                        math.degrees(math.atan2(float(target_xyz[2]) - camera_height_m, horiz))
+                    )
+                else:
+                    tilt_deg = limits.clamp_tilt(float(default_tilt_deg))
                 pose = LocalPose(
                     x=px,
                     y=py,
@@ -202,6 +204,7 @@ class Local3DMem:
         self.prior_snapshots: dict[str, LocalSnapshot] = {}
         self.online_snapshots: dict[str, LocalSnapshot] = {}
         self.clustered_online_map: dict[str, list[int]] = {}
+        self.visited_snapshot_ids: set[str] = set()
 
     def add_prior_snapshots(self, snapshots: Sequence[LocalSnapshot]) -> None:
         for snap in snapshots:
@@ -277,6 +280,9 @@ class Local3DMem:
         if snap is not None:
             snap.status = SnapshotStatus.BLOCKED_OR_INVALID
 
+    def mark_snapshot_visited(self, snapshot_id: str) -> None:
+        self.visited_snapshot_ids.add(str(snapshot_id))
+
     def get_frontier(self, frontier_id: str) -> LocalFrontier | None:
         for f in self.frontiers:
             if f.frontier_id == frontier_id:
@@ -305,12 +311,53 @@ class Local3DMem:
     def unexplored_frontiers(self) -> list[LocalFrontier]:
         return [f for f in self.frontiers if f.status == FrontierStatus.UNEXPLORED]
 
-    def candidate_snapshots_for_prompt(self, max_items: int = 4) -> list[LocalSnapshot]:
-        """Return up to max_items non-blocked snapshots, prioritizing unverified priors & 3D-Mem reps."""
+    def _is_same_viewpoint(
+        self,
+        snap_pose: LocalPose,
+        current_pose: LocalPose,
+        *,
+        min_distance_m: float = 0.8,
+        min_angle_diff_deg: float = 25.0,
+    ) -> bool:
+        dist = math.hypot(snap_pose.x - current_pose.x, snap_pose.y - current_pose.y)
+        if dist >= float(min_distance_m):
+            return False
+        yaw_diff = abs(((snap_pose.camera_yaw_deg - current_pose.camera_yaw_deg + 180.0) % 360.0) - 180.0)
+        tilt_diff = abs(snap_pose.tilt_deg - current_pose.tilt_deg)
+        return yaw_diff < float(min_angle_diff_deg) and tilt_diff < float(min_angle_diff_deg)
+
+    def candidate_snapshots_for_prompt(
+        self,
+        max_items: int = 4,
+        *,
+        current_pose: LocalPose | None = None,
+        exclude_snapshot_ids: Sequence[str] = (),
+        min_distance_from_current_m: float = 0.8,
+        min_angle_diff_deg: float = 25.0,
+    ) -> list[LocalSnapshot]:
+        """Return up to max_items actionable snapshots, filtering out current/visited/same-pose views."""
+        excluded = set(self.visited_snapshot_ids) | {str(s) for s in exclude_snapshot_ids}
+
+        def is_eligible(snap: LocalSnapshot, *, require_objects: bool) -> bool:
+            if snap.snapshot_id in excluded:
+                return False
+            if snap.status == SnapshotStatus.BLOCKED_OR_INVALID:
+                return False
+            if current_pose is not None and self._is_same_viewpoint(
+                snap.pose,
+                current_pose,
+                min_distance_m=min_distance_from_current_m,
+                min_angle_diff_deg=min_angle_diff_deg,
+            ):
+                return False
+            if require_objects and not snap.object_ids and snap.target_score <= 0.0:
+                return False
+            return True
+
         priors = [
             s
             for s in self.prior_snapshots.values()
-            if s.status == SnapshotStatus.PRIOR_UNVERIFIED
+            if s.status == SnapshotStatus.PRIOR_UNVERIFIED and is_eligible(s, require_objects=False)
         ]
         priors.sort(key=lambda s: (-s.quality_score, -s.target_score, s.snapshot_id))
 
@@ -321,20 +368,31 @@ class Local3DMem:
             snap = self.online_snapshots.get(fid)
             if snap is not None and snap.status == SnapshotStatus.ONLINE_ACTIVE:
                 snap.object_ids = list(self.clustered_online_map[fid])
-                online_reps.append(snap)
+                if is_eligible(snap, require_objects=True):
+                    online_reps.append(snap)
         online_reps.sort(key=lambda s: (-s.target_score, -len(s.object_ids), s.snapshot_id))
 
-        # Include remaining active online snapshots if we still have slots.
+        # Include remaining active online snapshots that saw objects if we still have slots.
         rep_set = {s.snapshot_id for s in online_reps}
         other_online = [
             s
             for s in self.online_snapshots.values()
-            if s.status == SnapshotStatus.ONLINE_ACTIVE and s.snapshot_id not in rep_set
+            if s.status == SnapshotStatus.ONLINE_ACTIVE
+            and s.snapshot_id not in rep_set
+            and is_eligible(s, require_objects=True)
         ]
         other_online.sort(key=lambda s: (-s.target_score, -s.quality_score, s.snapshot_id))
 
         merged = priors + online_reps + other_online
         return merged[: max(0, int(max_items))]
+
+    def initial_scan_snapshots(self) -> list[LocalSnapshot]:
+        """Return initial vertical scan snapshots (context-only views, not goto targets)."""
+        return [
+            s
+            for sid, s in self.online_snapshots.items()
+            if sid.startswith("scan_")
+        ]
 
     def all_snapshots(self) -> list[LocalSnapshot]:
         return list(self.prior_snapshots.values()) + list(self.online_snapshots.values())

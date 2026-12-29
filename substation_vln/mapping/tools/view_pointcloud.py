@@ -14,8 +14,8 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
-from substation_vln.common.config.paths import DEFAULT_PROCESSED_POINTCLOUD_DIR  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR, DEFAULT_PROCESSED_POINTCLOUD_DIR  # noqa: E402
 from substation_vln.mapping.src.preprocessing.pointcloud_io import (  # noqa: E402
     SUPPORTED_LAS,
     SUPPORTED_OPEN3D,
@@ -79,11 +79,11 @@ def save_converted_las(path: Path, output: Path) -> None:
 
 
 def main() -> int:
-    default_config = Path(__file__).resolve().parents[1] / "configs" / "preprocessing" / "view_pointcloud_erfeishan.yaml"
+    default_config = CONFIGS_DIR / "mapping.yaml"
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=default_config, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="view_pointcloud")
 
     parser = argparse.ArgumentParser(description="View a substation point cloud.", parents=[pre_parser])
     parser.add_argument("input", type=Path, nargs="?", default=config_path(config, "input"), help="Point cloud file")

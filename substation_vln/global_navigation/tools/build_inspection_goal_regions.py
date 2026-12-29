@@ -15,7 +15,8 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.loader import load_tool_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR  # noqa: E402
 from substation_vln.mapping.src.map_builder.grid import GridSpec  # noqa: E402
 from substation_vln.common.utils.io import read_json, write_json  # noqa: E402
 from substation_vln.global_navigation.src.goal_region.camera_model import CameraConfig  # noqa: E402
@@ -31,7 +32,7 @@ from substation_vln.global_navigation.src.goal_region.visibility import (  # noq
 )
 
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "build_inspection_goal_regions.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "global_navigation.yaml"
 
 
 def equipment_geometry_signature(items: list[dict]) -> list[dict]:
@@ -158,7 +159,7 @@ def main() -> int:
     parser.add_argument("--rebuild-geometry", action="store_true", help="Ignore cached equipment geometry and rescan the point cloud")
     parser.add_argument("--rebuild-visibility", action="store_true", help="Ignore cached scene visibility voxels")
     args = parser.parse_args()
-    config = load_yaml_config(args.config)
+    config = load_tool_config(args.config, section="build_goal_regions")
     paths = config["paths"]
     planning_map_path = resolve_project_path(paths["planning_map"])
     planning_metadata_path = resolve_project_path(paths["planning_metadata"])

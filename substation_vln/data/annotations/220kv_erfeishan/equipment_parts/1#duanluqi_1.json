@@ -1,0 +1,201 @@
+{
+  "site": "220kv_erfeishan",
+  "equipment_name": "1#duanluqi_1",
+  "equipment_type": "duanluqi",
+  "equipment_center_xyz": [
+    519109.29338342574,
+    3344639.303812322,
+    3.537265895031851
+  ],
+  "equipment_bounds_min_xyz": [
+    519108.9093359893,
+    3344638.8433980127,
+    0.20031506800478383
+  ],
+  "equipment_bounds_max_xyz": [
+    519109.6774308622,
+    3344639.764226632,
+    6.874216722058918
+  ],
+  "views": [
+    {
+      "view_id": "view_001",
+      "image_path": "images/1#duanluqi_1/view_001.png",
+      "annotated_preview_path": "images/1#duanluqi_1/view_001_preview.png",
+      "pose": {
+        "x": 519113.4685010467,
+        "y": 3344642.254399338,
+        "yaw_deg": -136.4713361541747,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.893
+      },
+      "azimuth_deg": 35.25,
+      "distance_m": 5.112,
+      "equipment_boxes": [
+        [
+          660,
+          92,
+          725,
+          601
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_002",
+      "image_path": "images/1#duanluqi_1/view_002.png",
+      "annotated_preview_path": "images/1#duanluqi_1/view_002_preview.png",
+      "pose": {
+        "x": 519107.2964950361,
+        "y": 3344644.0897480175,
+        "yaw_deg": -68.97133615417471,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.893
+      },
+      "azimuth_deg": 112.65,
+      "distance_m": 5.186,
+      "equipment_boxes": [
+        [
+          603,
+          108,
+          664,
+          625
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_003",
+      "image_path": "images/1#duanluqi_1/view_003.png",
+      "annotated_preview_path": "images/1#duanluqi_1/view_003_preview.png",
+      "pose": {
+        "x": 519107.2964950361,
+        "y": 3344644.0897480175,
+        "yaw_deg": -68.97133615417471,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.893
+      },
+      "azimuth_deg": 112.65,
+      "distance_m": 5.186,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "jietou",
+          "name_zh": "jietou",
+          "sam31_prompt": "joint",
+          "xyxy": [
+            587,
+            59,
+            661,
+            153
+          ],
+          "xyz_world": [
+            519108.585,
+            3344641.1484,
+            4.6367
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_004",
+      "image_path": "images/1#duanluqi_1/view_004.png",
+      "annotated_preview_path": "images/1#duanluqi_1/view_004_preview.png",
+      "pose": {
+        "x": 519107.2964950361,
+        "y": 3344644.0897480175,
+        "yaw_deg": -68.97133615417471,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.893
+      },
+      "azimuth_deg": 112.65,
+      "distance_m": 5.186,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "zhizhujueyuanzi",
+          "name_zh": "zhizhujueyuanzi",
+          "sam31_prompt": "post insulator",
+          "xyxy": [
+            612,
+            117,
+            656,
+            276
+          ],
+          "xyz_world": [
+            519109.1851,
+            3344639.3601,
+            5.4397
+          ],
+          "description": "",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "zhizhujueyuanzi",
+          "name_zh": "zhizhujueyuanzi",
+          "sam31_prompt": "post insulator",
+          "xyxy": [
+            609,
+            279,
+            655,
+            436
+          ],
+          "xyz_world": [
+            519109.1829,
+            3344639.3758,
+            3.4051
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_005",
+      "image_path": "images/1#duanluqi_1/view_005.png",
+      "annotated_preview_path": "images/1#duanluqi_1/view_005_preview.png",
+      "pose": {
+        "x": 519107.2964950361,
+        "y": 3344644.0897480175,
+        "yaw_deg": -68.97133615417471,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.893
+      },
+      "azimuth_deg": 112.65,
+      "distance_m": 5.186,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "duanluqicaokongxiang",
+          "name_zh": "duanluqicaokongxiang",
+          "sam31_prompt": "circuit breaker control box",
+          "xyxy": [
+            554,
+            432,
+            672,
+            549
+          ],
+          "xyz_world": [
+            519109.0851,
+            3344640.0127,
+            1.9559
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    }
+  ]
+}

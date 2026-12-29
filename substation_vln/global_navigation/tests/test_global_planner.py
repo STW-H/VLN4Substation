@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from substation_vln.common.config.loader import load_yaml_config
+from substation_vln.common.config.paths import CONFIGS_DIR
 from substation_vln.global_navigation.src.goal_region.goal_pose_region import pack_pose_free_masks
 from substation_vln.global_navigation.src.planner import plan_route
 from substation_vln.mapping.src.map_builder.grid import GridSpec
@@ -15,7 +16,7 @@ class GlobalPlannerTest(unittest.TestCase):
     def test_waypoint_and_terminal_camera(self):
         grid = GridSpec(0, 9, 0, 7, 1.0, 9, 7)
         shape = (grid.height, grid.width)
-        mode = load_yaml_config(Path(__file__).resolve().parents[1] / "configs/modes/normal.yaml")
+        mode = load_yaml_config(CONFIGS_DIR / "modes" / "normal.yaml")
         result = plan_route(
             starts=[
                 {"start_point_name": "gate", "xy": [1.5, 3.5]},

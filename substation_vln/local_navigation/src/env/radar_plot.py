@@ -1,14 +1,12 @@
-"""2D local radar map and 2x2 labeled snapshot collage builders for Qwen3.5-9B."""
+"""2D top-down local radar map renderer for Qwen3.5-9B and run logs."""
 
 from __future__ import annotations
 
 import math
-from pathlib import Path
 from typing import Sequence
 
 import cv2
 import numpy as np
-from PIL import Image
 
 from substation_vln.local_navigation.src.types import (
     FrontierStatus,
@@ -154,61 +152,3 @@ def render_local_radar_image(
     legend = "Red=Robot  Green=Unexplored F  Gray=Explored F  Blue=Prior S  Cyan=Online S"
     cv2.putText(img, legend, (12, size_px - 32), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (60, 65, 75), 1, cv2.LINE_AA)
     return img
-
-
-def render_snapshot_collage(
-    snapshots: Sequence[LocalSnapshot],
-    *,
-    max_items: int = 4,
-    tile_size: tuple[int, int] = (480, 270),
-) -> np.ndarray | None:
-    """Arrange up to 4 candidate snapshots into a labeled 2x2 RGB collage for Qwen3.5-9B."""
-    selected = list(snapshots[: max(0, int(max_items))])
-    if not selected:
-        return None
-    tile_w, tile_h = int(tile_size[0]), int(tile_size[1])
-    header_h = 30
-    cell_h = tile_h + header_h
-    cols = 1 if len(selected) == 1 else 2
-    rows = 1 if len(selected) <= 2 else 2
-    canvas = np.full((rows * cell_h, cols * tile_w, 3), 24, dtype=np.uint8)
-
-    for idx, snap in enumerate(selected):
-        r = idx // cols
-        c = idx % cols
-        y0 = r * cell_h
-        x0 = c * tile_w
-        path = Path(snap.image_path)
-        if path.is_file():
-            with Image.open(path) as im:
-                rgb = np.asarray(im.convert("RGB"))
-            resized = cv2.resize(rgb, (tile_w, tile_h), interpolation=cv2.INTER_AREA)
-        else:
-            resized = np.full((tile_h, tile_w, 3), 60, dtype=np.uint8)
-            cv2.putText(
-                resized,
-                "Image Missing",
-                (tile_w // 4, tile_h // 2),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (220, 220, 220),
-                2,
-                cv2.LINE_AA,
-            )
-        canvas[y0 + header_h : y0 + cell_h, x0 : x0 + tile_w] = resized
-        tag = (
-            f"S{idx} [{snap.snapshot_id}] {snap.source} "
-            f"az={snap.azimuth_deg:.0f} tilt={snap.pose.tilt_deg:.0f} {snap.pose.zoom:.2f}x"
-        )
-        cv2.rectangle(canvas, (x0, y0), (x0 + tile_w, y0 + header_h), (35, 45, 65), -1)
-        cv2.putText(
-            canvas,
-            tag[:62],
-            (x0 + 8, y0 + 20),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.46,
-            (245, 248, 255),
-            1,
-            cv2.LINE_AA,
-        )
-    return canvas

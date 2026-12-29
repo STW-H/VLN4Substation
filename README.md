@@ -6,18 +6,18 @@
 
 ## 按任务找代码
 
-每个业务模块在自己的 `src/` 下实现算法，`tools/` 提供入口，`configs/` 保存参数，`tests/` 保存测试。以下路径相对于 `substation_vln/`。
+每个业务模块在自己的 `src/` 下实现算法，`tools/` 提供入口，`tests/` 保存测试；全部配置已集中到 `substation_vln/configs/`（`sites/220kv_erfeishan.yaml` 统一管理站点路径与硬件，`mapping.yaml`、`global_navigation.yaml`、`local_navigation.yaml`、`inspection.yaml` 及 `modes/` 分别管理各阶段参数）。以下路径相对于 `substation_vln/`。
 
 | 模块 | 职责 | 常用入口 |
 |---|---|---|
 | [common](substation_vln/common/README.md) | 项目路径、配置加载、[本地 Qwen 图文推理](substation_vln/common/models/README.md) | `config/loader.py`、`models/vlm_client.py` |
-| [mapping](substation_vln/mapping/README.md) | 配准、正射图、标注、地图构建 | `tools/build_planning_map.py` |
+| [mapping](substation_vln/mapping/README.md) | 离线前置工作：点云校正、配准、2D/3DGS 标注、建图、前置检查 | `tools/check_prerequisites.py`、`tools/annotate_equipment_parts.py` |
 | [global_navigation](substation_vln/global_navigation/README.md) | 第一阶段，观测位姿生成、基线和改进 A* | `tools/run_region_goal_astar.py` |
 | [local_navigation](substation_vln/local_navigation/README.md) | 第二阶段，SAM 3.1 感知和 3D-Mem 快照选择 | `tools/check_3d_mem.py` |
 | [inspection](substation_vln/inspection/README.md) | 指令解析、任务校验、路线编排 | `tools/run_natural_language_route.py` |
 | [simulation](substation_vln/simulation/README.md) | Gaussian 渲染、坐标变换和轨迹回放 | `tools/play_planned_route.py` |
 
-原来的工具已移到所属模块。可查阅[命令迁移表](substation_vln/docs/migration.md)、[算法总览](substation_vln/docs/algorithm_overview.md)和[改进 A* 设计](substation_vln/global_navigation/docs/improved_astar_technical_design.md)。共享的 `data/`、`outputs/`、`patches/` 保持原位。模型权重放在 `checkpoints/`，上游源码放在仓库根目录的 `external/`。
+全部技术设计与操作指南集中在 [docs/](substation_vln/docs/README.md)（含[算法总览](substation_vln/docs/algorithm_overview.md)、[3DGS 部位标注指南](substation_vln/docs/part_annotation_guide.md)、[第一阶段改进 A* 设计](substation_vln/docs/global_navigation_design.md)与[第二阶段局部巡视设计](substation_vln/docs/local_navigation_design.md)）。共享的 `data/`、`outputs/`、`patches/` 保持原位，模型权重放在 `checkpoints/`，上游源码放在仓库根目录的 `external/`。
 
 ## 在已配置的工作区运行
 
@@ -95,7 +95,7 @@ python -m pip install -e '.[mapping,memory]'
 
 以下是 CPU 聚类验证。使用 GPU 处理单帧或连续图像时，请查看 [SAM 3.1 与 3D-Mem 联调](substation_vln/local_navigation/README.md)。
 
-首次获取源码时使用下面的命令。配置文件 [3d_mem.yaml](substation_vln/local_navigation/configs/3d_mem.yaml) 记录了验证过的版本。已有源码的工作区直接执行最后一行即可。
+首次获取源码时使用下面的命令。配置文件 [local_navigation.yaml](substation_vln/configs/local_navigation.yaml) 记录了验证过的版本。已有源码的工作区直接执行最后一行即可。
 
 ```bash
 git clone https://github.com/UMass-Embodied-AGI/3D-Mem.git external/3D-Mem
@@ -136,7 +136,7 @@ substation_vln/data/raw/220kv_erfeishan/
     └── layer_2_point_cloud.ply
 ```
 
-如果文件名或站点名不同，需要同步修改 `substation_vln/<模块>/configs/` 下各阶段 YAML 的 `paths` 或输入输出字段。
+如果文件名或站点名不同，只需修改共享站点配置 `substation_vln/configs/sites/220kv_erfeishan.yaml` 即可全局生效。
 
 可先独立检查原始 Gaussian 是否能被 Habitat-GS 加载：
 
@@ -256,7 +256,7 @@ python substation_vln/mapping/tools/build_planning_map.py
 脚本读取合并标注，并根据以下三个文件一次性生成 `normal`、`fast`、`safe` 三套代价地图：
 
 ```text
-substation_vln/global_navigation/configs/modes/
+substation_vln/configs/modes/
 ├── normal.yaml
 ├── fast.yaml
 └── safe.yaml
@@ -287,7 +287,7 @@ python substation_vln/global_navigation/tools/build_inspection_goal_regions.py
 配置位于：
 
 ```text
-substation_vln/global_navigation/configs/build_inspection_goal_regions.yaml
+substation_vln/configs/global_navigation.yaml  # build_goal_regions 节
 ```
 
 主要输出位于：
@@ -330,10 +330,10 @@ export DEEPSEEK_API_KEY='your-api-key'
 .secrets/deepseek_api_key
 ```
 
-在以下配置的 `instruction` 字段中填写任务：
+在以下配置的 `run_natural_language_route.instruction` 字段中填写任务：
 
 ```text
-substation_vln/inspection/configs/run_natural_language_route.yaml
+substation_vln/configs/inspection.yaml
 ```
 
 例如：
@@ -378,7 +378,7 @@ python substation_vln/simulation/tools/play_planned_route.py \
 播放参数位于：
 
 ```text
-substation_vln/simulation/configs/play_planned_route_erfeishan.yaml
+substation_vln/configs/inspection.yaml  # play_planned_route 节
 ```
 
 默认线速度为 `0.5 m/s`、角速度为 `30 deg/s`、帧率为 24 FPS。行驶阶段按 XY 路径切线确定第一人称航向，到达终点后再转到规划得到的机身航向和云台 pan/tilt。控制键为：
@@ -411,7 +411,7 @@ axis-corrected point cloud
   → Habitat-GS playback
 ```
 
-`data/processed/` 和 `outputs/` 都是本地可再生成目录，默认不提交 Git。所有默认输入输出路径集中在 `substation_vln/<模块>/configs/`；更换站点或文件名时，应从预处理开始同步修改整条链路的 YAML。
+`data/processed/` 和 `outputs/` 都是本地可再生成目录，默认不提交 Git。所有站点路径、机器狗与相机硬件配置统一集中在 `substation_vln/configs/sites/220kv_erfeishan.yaml`，更换站点或文件名时只需修改该文件。
 
 ## 数据与版本管理
 

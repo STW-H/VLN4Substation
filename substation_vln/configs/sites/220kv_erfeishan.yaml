@@ -1,0 +1,79 @@
+# Single source of truth for the 220 kV Erfeishan substation site paths and hardware specs.
+# To switch to a new substation, copy this file and update the paths below.
+
+site: 220kv_erfeishan
+
+paths:
+  # Raw & processed point cloud
+  raw_las: substation_vln/data/raw/220kv_erfeishan/pointcloud/erfeishan_0.02_resampled.las
+  real_pointcloud: substation_vln/data/processed/220kv_erfeishan/pointcloud/erfeishan_0.02_resampled_real_coords.ply
+  real_pointcloud_metadata: substation_vln/data/processed/220kv_erfeishan/pointcloud/erfeishan_0.02_resampled_real_coords.json
+  pointcloud: substation_vln/data/processed/220kv_erfeishan/pointcloud/erfeishan_0.02_resampled_real_coords_axis_corrected.ply
+  pointcloud_metadata: substation_vln/data/processed/220kv_erfeishan/pointcloud/erfeishan_0.02_resampled_real_coords_axis_corrected.json
+
+  # 3D Gaussian & registration
+  gaussian: substation_vln/data/raw/220kv_erfeishan/gaussian/layer_2_point_cloud.ply
+  registration_json: substation_vln/data/processed/220kv_erfeishan/registration/gaussian_to_pointcloud_transform.json
+  aligned_gaussian: substation_vln/data/processed/220kv_erfeishan/gaussian/layer_2_aligned_to_axis_corrected_pointcloud.ply
+  aligned_gaussian_metadata: substation_vln/data/processed/220kv_erfeishan/gaussian/layer_2_aligned_to_axis_corrected_pointcloud.json
+  gaussian_stage_link: substation_vln/outputs/220kv_erfeishan/gaussian_playback/erfeishan_registered_source.gs.ply
+  gaussian_snapshot: substation_vln/outputs/220kv_erfeishan/gaussian/snapshot.png
+  habitat_gs_viewer: external/habitat-gs/examples/gaussian_viewer.py
+
+  # 2D orthophoto & annotations
+  ortho_image: substation_vln/data/processed/220kv_erfeishan/orthophoto/axis_corrected_pointcloud_ortho_8k.png
+  ortho_metadata: substation_vln/data/processed/220kv_erfeishan/orthophoto/axis_corrected_pointcloud_ortho_8k.json
+  ortho_thumbnail_2k: substation_vln/data/processed/220kv_erfeishan/orthophoto/axis_corrected_pointcloud_ortho_2k.png
+  annotation_sessions_dir: substation_vln/data/annotations/220kv_erfeishan/sessions
+  annotations_merged: substation_vln/data/annotations/220kv_erfeishan/annotations_merged.json
+
+  # Offline planning maps
+  planning_maps_dir: substation_vln/outputs/220kv_erfeishan/planning/maps
+  planning_map: substation_vln/outputs/220kv_erfeishan/planning/maps/planning_map.npz
+  planning_metadata: substation_vln/outputs/220kv_erfeishan/planning/maps/planning_map_metadata.json
+  planning_overlay: substation_vln/outputs/220kv_erfeishan/planning/maps/planning_overlay.png
+  patrol_points: substation_vln/outputs/220kv_erfeishan/planning/maps/patrol_points.json
+  robot_start_points: substation_vln/outputs/220kv_erfeishan/planning/maps/robot_start_points.json
+  equipment_regions: substation_vln/outputs/220kv_erfeishan/planning/maps/equipment_regions.json
+  task_semantic_catalog: substation_vln/outputs/220kv_erfeishan/planning/maps/task_semantic_catalog.json
+
+  # Stage 1 goal regions & route outputs
+  movement_mode_dir: substation_vln/configs/modes
+  default_movement_mode: substation_vln/configs/modes/normal.yaml
+  goal_regions_dir: substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions
+  equipment_geometry: substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions/equipment_geometry.json
+  goal_regions: substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions/inspection_goal_regions.npz
+  goal_regions_metadata: substation_vln/outputs/220kv_erfeishan/planning/inspection_goal_regions/inspection_goal_regions_metadata.json
+  baseline_astar_dir: substation_vln/outputs/220kv_erfeishan/planning/baseline_astar
+  region_goal_astar_dir: substation_vln/outputs/220kv_erfeishan/planning/region_goal_astar
+  natural_language_route_dir: substation_vln/outputs/220kv_erfeishan/planning/natural_language_route
+
+  # Stage 2 3DGS part priors & local inspection runs
+  annotations_dir: substation_vln/data/annotations/220kv_erfeishan/equipment_parts
+  runs_output_dir: substation_vln/outputs/220kv_erfeishan/local_navigation/runs
+
+robot:
+  length_m: 0.8
+  width_m: 0.4
+  safety_margin_m: 0.05
+  heading_bins: 16
+
+camera:
+  height_m: 1.0
+  forward_offset_m: 0.0
+  lateral_offset_m: 0.0
+  width: 1280
+  height: 720
+  hfov_deg: 90.0
+  min_zoom: 0.5
+  max_zoom: 5.0
+  default_zoom: 1.0
+  zoom_step_factor: 1.25
+  pan_min_deg: -180.0
+  pan_max_deg: 180.0
+  tilt_min_deg: -15.0
+  tilt_max_deg: 70.0
+  preferred_tilt_deg: 45.0
+  near_clip_m: 0.2
+  enable_depth: true
+  gpu_device_id: 0

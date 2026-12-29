@@ -131,8 +131,31 @@ class SAM31PartDetector:
         return all_dets
 
 
-def _draw_detections_overlay(rgb: np.ndarray, detections: Sequence[Detection3D]) -> np.ndarray:
+def _draw_detections_overlay(
+    rgb: np.ndarray,
+    detections: Sequence[Detection3D],
+    *,
+    pose: LocalPose | None = None,
+) -> np.ndarray:
     vis = rgb.copy()
+    if pose is not None:
+        h, w = vis.shape[:2]
+        badge = (
+            f"Cam Pan(Body): {pose.pan_deg:+.1f} deg | Cam Tilt: {pose.tilt_deg:+.1f} deg "
+            f"| Body Yaw: {pose.yaw_deg:+.1f} deg | Zoom: {pose.zoom:.2f}x"
+        )
+        cv2.rectangle(vis, (10, 10), (min(w - 10, 820), 44), (15, 22, 34), -1)
+        cv2.rectangle(vis, (10, 10), (min(w - 10, 820), 44), (80, 195, 255), 1)
+        cv2.putText(
+            vis,
+            badge,
+            (20, 33),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.58,
+            (130, 245, 255),
+            2,
+            cv2.LINE_AA,
+        )
     for idx, d in enumerate(detections):
         x1, y1, x2, y2 = d.xyxy
         color = (40, 220, 80) if d.is_target_part else (70, 175, 245)
@@ -185,12 +208,69 @@ class LocalInspectionController:
         self.config = config
         self.prior_loader = prior_loader
 
+    def _known_target_xyz(self) -> tuple[float, float, float] | None:
+        """Return best known station 3D position of the target part (online first, then annotation prior)."""
+        online_targets = [
+            inst for inst in self.memory.object_map.instances.values() if inst.is_target_part
+        ]
+        if online_targets:
+            best = max(online_targets, key=lambda inst: inst.best_score)
+            return best.xyz
+        return self.prior_bundle.expected_xyz
+
+    def _resolve_frontier_pose(
+        self,
+        frontier_pose: LocalPose,
+        requested_elevation: str | None,
+        elevation_tilts_deg: Mapping[str, float],
+    ) -> tuple[LocalPose, str]:
+        """Resolve single targeted tilt for a new frontier: known 3D geometry first, else Qwen elevation band."""
+        known_xyz = self._known_target_xyz()
+        if known_xyz is not None:
+            horiz = max(
+                math.hypot(known_xyz[0] - frontier_pose.x, known_xyz[1] - frontier_pose.y),
+                0.25,
+            )
+            yaw_to_target = math.degrees(
+                math.atan2(known_xyz[1] - frontier_pose.y, known_xyz[0] - frontier_pose.x)
+            )
+            pan_deg = self.env.gimbal_limits.clamp_pan(yaw_to_target - frontier_pose.yaw_deg)
+            tilt_deg = self.env.gimbal_limits.clamp_tilt(
+                math.degrees(math.atan2(known_xyz[2] - self.env.camera_height_m, horiz))
+            )
+            return (
+                LocalPose(
+                    x=frontier_pose.x,
+                    y=frontier_pose.y,
+                    yaw_deg=frontier_pose.yaw_deg,
+                    pan_deg=pan_deg,
+                    tilt_deg=tilt_deg,
+                    zoom=frontier_pose.zoom,
+                ),
+                f"3d_geom(tilt={tilt_deg:.1f})",
+            )
+
+        band = requested_elevation if requested_elevation in elevation_tilts_deg else "mid"
+        tilt_deg = self.env.gimbal_limits.clamp_tilt(float(elevation_tilts_deg.get(band, 32.0)))
+        return (
+            LocalPose(
+                x=frontier_pose.x,
+                y=frontier_pose.y,
+                yaw_deg=frontier_pose.yaw_deg,
+                pan_deg=frontier_pose.pan_deg,
+                tilt_deg=tilt_deg,
+                zoom=frontier_pose.zoom,
+            ),
+            f"qwen_elev:{band}(tilt={tilt_deg:.1f})",
+        )
+
     def run(self, task: LocalInspectionTask) -> InspectionResult:
         t0 = time.monotonic()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         scratch_dir = self.output_dir / "vlm_cache"
 
         ctrl_cfg = self.config.get("controller", {})
+        scan_cfg = self.config.get("initial_scan", {})
         q_cfg = self.config.get("quality", {})
         servo_cfg = self.config.get("servo", {})
         mem_cfg = self.config.get("memory", {})
@@ -204,6 +284,14 @@ class LocalInspectionController:
         max_lost = int(servo_cfg.get("max_lost_frames", 2))
         max_prompt_snaps = int(mem_cfg.get("max_prompt_snapshots", 6))
         detect_context = bool(ctrl_cfg.get("detect_other_annotated_parts", True))
+
+        elevation_tilts_deg: dict[str, float] = {
+            "low": 5.0,
+            "mid": 32.0,
+            "high": 58.0,
+        }
+        for k, v in (scan_cfg.get("elevation_tilts_deg") or {}).items():
+            elevation_tilts_deg[str(k).lower()] = float(v)
 
         stage = InspectionStage.COARSE_EXPLORE
         steps: list[StepRecord] = []
@@ -220,6 +308,88 @@ class LocalInspectionController:
         status = "failed"
         final_reason = "Reached maximum total steps"
 
+        # === Phase 0: Height-free initial vertical gimbal scan on arrival (online 3D-Mem warmup) ===
+        if bool(scan_cfg.get("enabled", True)):
+            scan_order = [str(k).lower() for k in scan_cfg.get("order", ("low", "mid", "high"))]
+            scan_zoom = float(scan_cfg.get("zoom", 1.0))
+            stop_on_detect = bool(scan_cfg.get("stop_on_target_detected", True))
+            yaw_to_eq = math.degrees(
+                math.atan2(
+                    self.equipment_center_xyz[1] - self.env.pose.y,
+                    self.equipment_center_xyz[0] - self.env.pose.x,
+                )
+            )
+            base_pan = self.env.gimbal_limits.clamp_pan(yaw_to_eq - self.env.pose.yaw_deg)
+            for scan_i, band in enumerate(scan_order):
+                tilt = self.env.gimbal_limits.clamp_tilt(float(elevation_tilts_deg.get(band, 32.0)))
+                self.env.pose = LocalPose(
+                    x=self.env.pose.x,
+                    y=self.env.pose.y,
+                    yaw_deg=self.env.pose.yaw_deg,
+                    pan_deg=base_pan,
+                    tilt_deg=tilt,
+                    zoom=self.env.zoom_config.clamp_zoom(scan_zoom),
+                )
+                rgb, depth_m = self.env.render_current_rgbd()
+                raw_path = self.output_dir / f"init_scan_{scan_i:02d}_{band}_raw.png"
+                Image.fromarray(rgb).save(raw_path)
+                last_image_path = str(raw_path)
+
+                dets = self.detector.detect_frame(
+                    rgb,
+                    depth_m,
+                    self.env.pose,
+                    self.prior_bundle,
+                    include_context_parts=detect_context,
+                )
+                det_path = self.output_dir / f"init_scan_{scan_i:02d}_{band}_det.png"
+                Image.fromarray(_draw_detections_overlay(rgb, dets, pose=self.env.pose)).save(det_path)
+
+                target_dets = [d for d in dets if d.is_target_part]
+                best_det = max(target_dets, key=lambda d: d.score) if target_dets else None
+                quality = None
+                if best_det is not None:
+                    quality = evaluate_online_quality(
+                        best_det,
+                        rgb.shape[:2],
+                        self.prior_bundle.quality_profile,
+                        weights=q_weights,
+                        pass_threshold=pass_threshold,
+                        edge_penalty_per_side=edge_penalty,
+                    )
+                    last_quality = quality
+                    if (
+                        best_fallback_quality is None
+                        or quality.total_score > best_fallback_quality.total_score
+                    ):
+                        best_fallback_quality = quality
+                        best_fallback_img = str(raw_path)
+                        best_target_det = best_det
+
+                associated = self.memory.record_online_observation(
+                    f"scan_{band}",
+                    str(raw_path),
+                    self.env.pose,
+                    dets,
+                    quality_score=quality.total_score if quality else 0.0,
+                )
+                steps.append(
+                    StepRecord(
+                        step_index=len(steps),
+                        stage=InspectionStage.COARSE_EXPLORE,
+                        pose=self.env.pose,
+                        image_path=str(raw_path),
+                        detections=associated,
+                        quality=quality,
+                        action_taken=f"initial_vertical_scan:{band}(tilt={tilt:.0f})",
+                        action_success=True,
+                        notes="Height-free arrival vertical sweep into online 3D-Mem",
+                    )
+                )
+                if stop_on_detect and best_det is not None:
+                    break
+            self.memory.mark_sector_explored_near_pose(self.env.pose)
+
         for step_idx in range(max_total_steps):
             rgb, depth_m = self.env.render_current_rgbd()
             raw_img_path = self.output_dir / f"step_{step_idx:02d}_raw.png"
@@ -234,7 +404,7 @@ class LocalInspectionController:
                 include_context_parts=(stage == InspectionStage.COARSE_EXPLORE and detect_context),
             )
             overlay_img_path = self.output_dir / f"step_{step_idx:02d}_det.png"
-            Image.fromarray(_draw_detections_overlay(rgb, dets)).save(overlay_img_path)
+            Image.fromarray(_draw_detections_overlay(rgb, dets, pose=self.env.pose)).save(overlay_img_path)
 
             # Evaluate quality on the highest-scoring target detection if present.
             target_dets = [d for d in dets if d.is_target_part]
@@ -258,8 +428,9 @@ class LocalInspectionController:
                     best_fallback_img = str(raw_img_path)
                     best_target_det = best_det
 
+            frame_id = f"step_{step_idx:02d}"
             associated = self.memory.record_online_observation(
-                f"step_{step_idx:02d}",
+                frame_id,
                 str(raw_img_path),
                 self.env.pose,
                 dets,
@@ -267,8 +438,13 @@ class LocalInspectionController:
             )
             self.memory.mark_sector_explored_near_pose(self.env.pose)
 
-            # Render local 2D radar for logging and VLM input.
-            cand_snaps = self.memory.candidate_snapshots_for_prompt(max_items=max_prompt_snaps)
+            # Render local 2D radar for logging and VLM input; exclude current frame, visited, and same-pose snapshots.
+            cand_snaps = self.memory.candidate_snapshots_for_prompt(
+                max_items=max_prompt_snaps,
+                current_pose=self.env.pose,
+                exclude_snapshot_ids=(frame_id,),
+            )
+            scan_context = self.memory.initial_scan_snapshots() if step_idx == 0 else ()
             radar = render_local_radar_image(
                 task.equipment_name,
                 (self.equipment_center_xyz[0], self.equipment_center_xyz[1]),
@@ -293,6 +469,7 @@ class LocalInspectionController:
                     frontiers=self.memory.frontiers,
                     zoom_config=self.env.zoom_config,
                     scratch_dir=scratch_dir,
+                    context_scan_snapshots=scan_context,
                 )
 
                 # If we just visited a historical prior snapshot and Qwen confirms the part is NOT visible, invalidate it.
@@ -325,13 +502,18 @@ class LocalInspectionController:
                     )
                     continue
 
+                step_dist = 0.0
+                step_path: list[tuple[float, float]] = []
                 if decision.action_type == "goto_snapshot" and decision.target_id:
                     snap = self.memory.get_snapshot(decision.target_id)
                     if snap is not None:
+                        self.memory.mark_snapshot_visited(snap.snapshot_id)
                         ok, _ = self.env.move_to_pose(snap.pose)
                         action_ok = ok
                         action_taken = f"goto_snapshot:{snap.snapshot_id}"
                         if ok:
+                            step_dist = self.env.last_move_distance_m
+                            step_path = list(self.env.last_move_path_xy)
                             pending_prior_snapshot_id = snap.snapshot_id
                         else:
                             self.memory.mark_snapshot_invalid(snap.snapshot_id)
@@ -341,10 +523,15 @@ class LocalInspectionController:
                 elif decision.action_type == "explore_frontier" and decision.target_id:
                     frontier = self.memory.get_frontier(decision.target_id)
                     if frontier is not None:
-                        ok, _ = self.env.move_to_pose(frontier.pose)
+                        target_pose, tilt_src = self._resolve_frontier_pose(
+                            frontier.pose, decision.elevation, elevation_tilts_deg
+                        )
+                        ok, _ = self.env.move_to_pose(target_pose)
                         action_ok = ok
-                        action_taken = f"explore_frontier:{frontier.frontier_id}"
+                        action_taken = f"explore_frontier:{frontier.frontier_id}:{tilt_src}"
                         if ok:
+                            step_dist = self.env.last_move_distance_m
+                            step_path = list(self.env.last_move_path_xy)
                             self.memory.mark_frontier_explored(frontier.frontier_id)
                         else:
                             self.memory.mark_frontier_blocked(frontier.frontier_id)
@@ -394,6 +581,8 @@ class LocalInspectionController:
                         decision=decision,
                         action_taken=action_taken,
                         action_success=action_ok,
+                        travel_distance_m=step_dist,
+                        path_xy=step_path,
                         notes=notes,
                     )
                 )
@@ -525,6 +714,8 @@ class LocalInspectionController:
                 safe_actions,
             )
             action_ok = True
+            fine_dist = 0.0
+            fine_path: list[tuple[float, float]] = []
             if cmd.kind == "gimbal":
                 self.env.step_gimbal(cmd.pan_delta_deg, cmd.tilt_delta_deg)
                 action_taken = f"servo_gimbal:pan={cmd.pan_delta_deg:.1f},tilt={cmd.tilt_delta_deg:.1f}"
@@ -533,6 +724,8 @@ class LocalInspectionController:
                 action_taken = f"servo_zoom:{cmd.zoom:.2f}x"
             elif cmd.kind == "base" and cmd.base_action:
                 action_ok, _ = self.env.step_fine_base(cmd.base_action)
+                fine_dist = self.env.last_move_distance_m
+                fine_path = list(self.env.last_move_path_xy)
                 action_taken = f"servo_base:{cmd.base_action}"
             else:
                 action_taken = "servo_hold"
@@ -548,6 +741,8 @@ class LocalInspectionController:
                     quality=quality,
                     action_taken=action_taken,
                     action_success=action_ok,
+                    travel_distance_m=fine_dist,
+                    path_xy=fine_path,
                     notes=cmd.reason,
                 )
             )
@@ -566,6 +761,8 @@ class LocalInspectionController:
             final_quality=last_quality,
             best_fallback_image_path=best_fallback_img,
             best_fallback_quality=best_fallback_quality,
+            total_travel_distance_m=self.env.total_travel_distance_m,
+            executed_path_xy=list(self.env.executed_path_xy),
             steps=steps,
             memory_snapshots=self.memory.all_snapshots(),
             frontiers=self.memory.frontiers,

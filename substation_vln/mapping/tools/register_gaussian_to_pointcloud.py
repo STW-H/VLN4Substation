@@ -20,9 +20,10 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
 from substation_vln.mapping.src.preprocessing.geometry import bounds_text, transform_points, umeyama_similarity  # noqa: E402
 from substation_vln.common.config.paths import (  # noqa: E402
+    CONFIGS_DIR,
     DEFAULT_ALIGNED_GAUSSIAN,
     DEFAULT_AXIS_CORRECTED_POINTCLOUD,
     DEFAULT_GAUSSIAN,
@@ -41,7 +42,7 @@ from substation_vln.mapping.src.preprocessing.registration import (  # noqa: E40
 from substation_vln.mapping.src.visualization.pointcloud import configure_default_camera, configure_visualizer, coordinate_frame_for_points  # noqa: E402
 
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "preprocessing" / "register_gaussian_to_pointcloud_erfeishan.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "mapping.yaml"
 
 
 def visualize_registration(o3d: Any, pointcloud_pcd, gaussian_pcd, final_matrix: np.ndarray) -> None:
@@ -175,7 +176,7 @@ def parse_args() -> argparse.Namespace:
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="register_gaussian")
 
     parser = argparse.ArgumentParser(
         description="Register Gaussian centers to the processed full point cloud.",

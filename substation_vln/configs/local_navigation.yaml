@@ -1,0 +1,89 @@
+# Stage 2 local navigation configuration (3D-Mem, SAM 3.1, RGB-D, optical zoom, Qwen3.5-9B).
+# Shared site paths, robot dimensions, and camera specs are inherited from configs/sites/220kv_erfeishan.yaml.
+
+# Upstream 3D-Mem checkout used by local_navigation/src/memory/three_d_mem.py and check_3d_mem.py.
+source_dir: external/3D-Mem
+revision: f445e0828a2c5d5845ccdbd0992fc5eed871d19a
+
+# Local SAM 3.1 multiplex detector & tracker.
+sam31:
+  source_dir: external/sam3
+  revision: 8a0d491a3db545df8ef4a72893a01dbb5de8a33d
+  checkpoint: substation_vln/checkpoints/SAM3.1/sam3.1_multiplex.pt
+  min_score: 0.5
+
+local_env:
+  local_radius_margin_m: 8.0
+  fine_step_forward_m: 0.1
+  fine_step_lateral_m: 0.1
+  fine_turn_deg: 22.5
+  path_step_check_m: 0.05
+
+frontiers:
+  sector_count: 8
+  near_ring_m: [1.5, 3.0]
+  mid_ring_m: [3.0, 6.0]
+  candidate_stride_cells: 4
+  min_obstacle_clearance_m: 0.25
+
+rgbd_projector:
+  equipment_xy_margin_m: 1.5
+  equipment_z_margin_m: 1.0
+  mask_erode_px: 2
+  min_valid_depth_m: 0.3
+  max_valid_depth_m: 30.0
+  min_valid_pixels: 5
+
+memory:
+  part_assoc_distance_m: 0.5
+  landmark_assoc_distance_m: 1.2
+  duplicate_xy_jitter_m: 0.002
+  max_prompt_snapshots: 6
+  random_seed: 0
+
+quality:
+  weights:
+    conf: 0.25
+    scale: 0.25
+    center: 0.30
+    complete: 0.20
+  pass_threshold: 0.75
+  consecutive_pass_frames: 2
+  default_area_ratio_min: 0.015
+  default_area_ratio_opt: 0.06
+  default_area_ratio_max: 0.30
+  default_edge_margin_px: 24
+  edge_penalty_per_side: 0.35
+
+servo:
+  center_angle_tolerance_deg: 5.0
+  max_pan_step_deg: 20.0
+  max_tilt_step_deg: 15.0
+  max_lost_frames: 2
+
+controller:
+  ablation_mode: full_prior   # online_only | annotation_only | full_prior
+  max_total_steps: 15
+  max_fine_steps: 6
+  write_back_history: false
+  detect_other_annotated_parts: true
+  max_context_parts_per_step: 3
+
+initial_scan:
+  enabled: true
+  zoom: 1.0
+  # Fixed tilt angles covering ~-24 deg to +87 deg at 90 deg base hfov (16:9) without presetting equipment height.
+  elevation_tilts_deg:
+    low: 5.0
+    mid: 32.0
+    high: 58.0
+  order: ["low", "mid", "high"]
+  stop_on_target_detected: true
+
+qwen:
+  port: 8000
+  max_images: 12
+  prompt_image_max_width: 640
+  max_tokens: 512
+  timeout_s: 120.0
+  retry_on_parse_error: 1

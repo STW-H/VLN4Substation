@@ -97,14 +97,35 @@ class RGBDProjectorAndLocalMemoryTest(unittest.TestCase):
 
         mem = Local3DMem((10.0, 10.0), frontiers)
         prior_pose = LocalPose(x=13.5, y=10.0, yaw_deg=180.0, pan_deg=0.0, tilt_deg=30.0, zoom=2.0)
+        far_pose = LocalPose(x=6.5, y=10.0, yaw_deg=0.0, pan_deg=0.0, tilt_deg=30.0, zoom=1.0)
         mem.add_prior_snapshots(
             [LocalSnapshot("view_001", "fake.png", prior_pose, 0.0, 3.5, SnapshotStatus.PRIOR_UNVERIFIED, "historical", quality_score=0.9)]
         )
         mem.record_online_observation("step_0", "s0.png", prior_pose, [d1, d3], quality_score=0.5)
-        cands = mem.candidate_snapshots_for_prompt(max_items=6)
+        mem.record_online_observation("step_empty", "s_empty.png", far_pose, [], quality_score=0.0)
+
+        # Excluding current step_0 and standing at far_pose: view_001 & step_0 are eligible, step_empty (no detections) is filtered out
+        cands = mem.candidate_snapshots_for_prompt(
+            max_items=6, current_pose=far_pose, exclude_snapshot_ids=("step_empty",)
+        )
         self.assertEqual(cands[0].snapshot_id, "view_001")
-        mem.mark_snapshot_invalid("view_001")
-        self.assertTrue(all(s.snapshot_id != "view_001" for s in mem.candidate_snapshots_for_prompt(max_items=6)))
+        self.assertTrue(all(s.snapshot_id != "step_empty" for s in cands))
+
+        # Standing right at prior_pose must filter out same-viewpoint snapshots to prevent in-place loops
+        cands_same = mem.candidate_snapshots_for_prompt(
+            max_items=6, current_pose=prior_pose, exclude_snapshot_ids=("step_0",)
+        )
+        self.assertEqual(cands_same, [])
+
+        # Marking visited or invalid permanently removes snapshot from goto candidates
+        mem.mark_snapshot_visited("view_001")
+        self.assertTrue(
+            all(s.snapshot_id != "view_001" for s in mem.candidate_snapshots_for_prompt(max_items=6, current_pose=far_pose))
+        )
+        mem.mark_snapshot_invalid("step_0")
+        self.assertTrue(
+            all(s.snapshot_id != "step_0" for s in mem.candidate_snapshots_for_prompt(max_items=6, current_pose=far_pose))
+        )
 
 
 if __name__ == "__main__":

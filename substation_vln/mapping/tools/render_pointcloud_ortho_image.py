@@ -15,13 +15,13 @@ from PIL import Image
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
-from substation_vln.common.config.paths import DEFAULT_AXIS_CORRECTED_POINTCLOUD, ORTHOPHOTO_ERFEISHAN_DIR  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR, DEFAULT_AXIS_CORRECTED_POINTCLOUD, ORTHOPHOTO_ERFEISHAN_DIR  # noqa: E402
 from substation_vln.mapping.src.preprocessing.pointcloud_io import binary_ply_dtype, parse_binary_ply_vertex  # noqa: E402
 
 
 DEFAULT_OUTPUT = ORTHOPHOTO_ERFEISHAN_DIR / "axis_corrected_pointcloud_ortho_8k.png"
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "preprocessing" / "render_pointcloud_ortho_image_erfeishan.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "mapping.yaml"
 
 
 def parse_background(value: str) -> tuple[int, int, int]:
@@ -255,7 +255,7 @@ def main() -> int:
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="render_ortho")
     background = config_background(config_value(config, "background", [1.0, 1.0, 1.0]))
 
     parser = argparse.ArgumentParser(description="Render an orthographic image for 2D annotation.", parents=[pre_parser])

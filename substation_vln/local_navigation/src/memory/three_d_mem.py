@@ -11,9 +11,10 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from substation_vln.common.config.loader import load_yaml_config, resolve_project_path
+from substation_vln.common.config.paths import CONFIGS_DIR
 from substation_vln.common.models.sam31 import Detection
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "3d_mem.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "local_navigation.yaml"
 
 
 @dataclass

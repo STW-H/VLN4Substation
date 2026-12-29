@@ -191,12 +191,193 @@ class QualityServoAndControllerTest(unittest.TestCase):
             result = ctrl.run(task)
 
             self.assertEqual(result.status, "success")
+            # Initial 3-tilt vertical scan ran (5, 32, 58 deg) and populated online 3D-Mem
+            self.assertIn("scan_low", mem.online_snapshots)
+            self.assertIn("scan_mid", mem.online_snapshots)
+            self.assertIn("scan_high", mem.online_snapshots)
             # Bad prior snapshot must have been invalidated automatically
             self.assertEqual(mem.get_snapshot("hist_bad").status, SnapshotStatus.BLOCKED_OR_INVALID)
             # Optical zoom should have scaled up continuously above 1.0x to pass quality
             self.assertGreater(result.final_pose.zoom, 1.5)
             self.assertLessEqual(result.final_pose.zoom, 5.0)
             self.assertTrue((tmp_dir / "run_out" / "inspection_result.json").is_file())
+
+    def test_online_only_qwen_elevation_and_early_scan_stop(self):
+        grid = GridSpec(0.0, 20.0, 0.0, 20.0, 0.1, 200, 200)
+        boundary = np.ones((200, 200), dtype=np.uint8)
+        obstacle = np.zeros((200, 200), dtype=np.uint8)
+        equipment = np.zeros((200, 200), dtype=np.uint8)
+        equipment[90:110, 90:110] = 1
+        smap = HardSafetyMap(
+            grid, boundary, obstacle, equipment, {"length_m": 0.8, "width_m": 0.4, "safety_margin_m": 0.05, "heading_bins": 16}
+        )
+        frontiers = build_dual_ring_sector_frontiers(
+            smap, (10.0, 10.0), (9.0, 9.0, 0.5), (11.0, 11.0, 5.0), preferred_ring="mid"
+        )
+        start_pose = LocalPose(x=14.0, y=10.0, yaw_deg=180.0, pan_deg=0.0, tilt_deg=25.0, zoom=1.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            # No 3D prior -> frontier tilt must come from Qwen's qualitative elevation ("high" -> 58 deg)
+            prior_bundle = AnnotationPriorBundle(
+                equipment_name="1#zhubian",
+                equipment_type="bianyaqi",
+                part_id="油位计",
+                part_name_zh="油位计",
+                sam31_prompts=("oil level gauge",),
+                description="",
+                expected_xyz=None,
+                height_fraction_range=(0.25, 0.85),
+                preferred_ring="mid",
+                preferred_zoom=1.0,
+                quality_profile=QualityProfile(area_ratio_min=0.02, area_ratio_opt=0.06, area_ratio_max=0.30, edge_margin_px=20),
+                ablation_mode="online_only",
+            )
+            responses = iter(
+                [
+                    json.dumps({"part_visible": False, "action_type": "explore_frontier", "target_id": "F4", "elevation": "high", "reason": "gauge is at top"}),
+                    json.dumps({"part_visible": True, "matched_detection_index": 0, "action_type": "enter_fine_align", "reason": "found at high angle"}),
+                    json.dumps({"approved": True, "reason": "ok"}),
+                ]
+            )
+            env = LocalInspectionEnv(smap, _MockRenderer(), (10.0, 10.0), 1.5, start_pose)
+            mem = Local3DMem((10.0, 10.0), frontiers)
+            policy = QwenLocalPolicy(max_images=12, vlm_fn=lambda p, imgs, **kw: next(responses))
+            ctrl = LocalInspectionController(
+                env=env,
+                detector=_ScriptedDetector(),
+                memory=mem,
+                policy=policy,
+                servo=ZoomVisualServo(),
+                prior_bundle=prior_bundle,
+                equipment_bbox_xy=(9.0, 9.0, 11.0, 11.0),
+                equipment_bounds_min_xyz=(9.0, 9.0, 0.5),
+                equipment_bounds_max_xyz=(11.0, 11.0, 5.0),
+                equipment_center_xyz=(10.0, 10.0, 2.75),
+                output_dir=tmp_dir / "run_online",
+                config={
+                    "site": "220kv_erfeishan",
+                    "initial_scan": {"enabled": True, "elevation_tilts_deg": {"low": 5.0, "mid": 32.0, "high": 58.0}},
+                    "controller": {"max_total_steps": 12, "max_fine_steps": 6},
+                    "quality": {"pass_threshold": 0.75, "consecutive_pass_frames": 2, "edge_penalty_per_side": 0.35},
+                    "servo": {"max_lost_frames": 2},
+                    "memory": {"max_prompt_snapshots": 6},
+                },
+            )
+            res = ctrl.run(LocalInspectionTask("1#zhubian", "bianyaqi", "油位计", start_pose, ablation_mode="online_only"))
+            self.assertEqual(res.status, "success")
+            # Verify the move to F4 used Qwen's "high" elevation (58 deg)
+            move_steps = [s for s in res.steps if s.action_taken.startswith("explore_frontier:F4")]
+            self.assertEqual(len(move_steps), 1)
+            self.assertIn("qwen_elev:high(tilt=58.0)", move_steps[0].action_taken)
+            self.assertAlmostEqual(res.final_pose.tilt_deg, 58.0, delta=0.5)
+
+            # Verify early-stop during initial vertical scan when already facing target on west side
+            west_start = LocalPose(x=6.0, y=10.0, yaw_deg=0.0, pan_deg=0.0, tilt_deg=25.0, zoom=1.0)
+            env2 = LocalInspectionEnv(smap, _MockRenderer(), (10.0, 10.0), 1.5, west_start)
+            mem2 = Local3DMem((10.0, 10.0), frontiers)
+            resp2 = iter(
+                [
+                    json.dumps({"part_visible": True, "matched_detection_index": 0, "action_type": "enter_fine_align", "reason": "found on first scan tilt"}),
+                    json.dumps({"approved": True, "reason": "ok"}),
+                ]
+            )
+            ctrl2 = LocalInspectionController(
+                env=env2,
+                detector=_ScriptedDetector(),
+                memory=mem2,
+                policy=QwenLocalPolicy(max_images=12, vlm_fn=lambda p, imgs, **kw: next(resp2)),
+                servo=ZoomVisualServo(),
+                prior_bundle=prior_bundle,
+                equipment_bbox_xy=(9.0, 9.0, 11.0, 11.0),
+                equipment_bounds_min_xyz=(9.0, 9.0, 0.5),
+                equipment_bounds_max_xyz=(11.0, 11.0, 5.0),
+                equipment_center_xyz=(10.0, 10.0, 2.75),
+                output_dir=tmp_dir / "run_early",
+                config={
+                    "site": "220kv_erfeishan",
+                    "initial_scan": {"enabled": True, "stop_on_target_detected": True},
+                    "controller": {"max_total_steps": 10, "max_fine_steps": 6},
+                    "quality": {"pass_threshold": 0.75, "consecutive_pass_frames": 2, "edge_penalty_per_side": 0.35},
+                    "servo": {"max_lost_frames": 2},
+                    "memory": {"max_prompt_snapshots": 6},
+                },
+            )
+            res2 = ctrl2.run(LocalInspectionTask("1#zhubian", "bianyaqi", "油位计", west_start, ablation_mode="online_only"))
+            self.assertEqual(res2.status, "success")
+            # Stopped immediately after scan_low without scanning mid/high
+            self.assertIn("scan_low", mem2.online_snapshots)
+            self.assertNotIn("scan_high", mem2.online_snapshots)
+            self.assertGreater(res.total_travel_distance_m, 0.0)
+            self.assertGreater(len(res.executed_path_xy), 2)
+
+    def test_strict_boolean_parsing_and_stage1_handoff(self):
+        from substation_vln.local_navigation.src.handoff import (
+            handoff_from_route_payload,
+            load_stage1_handoff,
+        )
+
+        # String "false" MUST NOT be coerced to True!
+        with tempfile.TemporaryDirectory() as tmp:
+            img = Path(tmp) / "cap.png"
+            Image.fromarray(np.zeros((32, 32, 3), dtype=np.uint8)).save(img)
+            prior = AnnotationPriorBundle(
+                equipment_name="1#duanluqi_1",
+                equipment_type="duanluqi",
+                part_id="压力表",
+                part_name_zh="压力表",
+                sam31_prompts=("pressure gauge",),
+                description="",
+                expected_xyz=None,
+                height_fraction_range=(0.2, 0.8),
+                preferred_ring="near",
+                preferred_zoom=1.0,
+                quality_profile=QualityProfile(),
+                ablation_mode="online_only",
+            )
+            bad_bool_policy = QwenLocalPolicy(
+                vlm_fn=lambda p, imgs, **kw: '{"approved": "false", "reason": "blurry"}'
+            )
+            approved, reason = bad_bool_policy.verify_final_capture(img, prior, Path(tmp))
+            self.assertFalse(approved)
+            self.assertIn("解析失败", reason)
+
+        # Stage 1 route JSON handoff parsing
+        sample_payload = {
+            "instruction_plan": {
+                "raw_instruction": "巡视1#duanluqi_1压力表",
+                "target_point": "1#duanluqi_1",
+                "target_part": "压力表",
+            },
+            "target": {
+                "equipment": {"equipment_name": "1#duanluqi_1", "equipment_type": "duanluqi"},
+                "route_segment": {"camera": {"pan_deg": 99.2, "tilt_deg": 44.3}},
+            },
+            "route": {
+                "states": [
+                    {"xy": [1.0, 2.0], "yaw_deg": 0.0},
+                    {"xy": [519105.1, 3344640.3], "yaw_deg": 247.5},
+                ]
+            },
+        }
+        handoff = handoff_from_route_payload(sample_payload)
+        self.assertEqual(handoff.equipment_name, "1#duanluqi_1")
+        self.assertEqual(handoff.equipment_type, "duanluqi")
+        self.assertEqual(handoff.target_part_hint, "压力表")
+        self.assertAlmostEqual(handoff.start_pose.x, 519105.1)
+        self.assertAlmostEqual(handoff.start_pose.yaw_deg, -112.5)
+        self.assertAlmostEqual(handoff.start_pose.pan_deg, 99.2)
+        self.assertAlmostEqual(handoff.start_pose.tilt_deg, 44.3)
+
+        # Also verify against the real Stage 1 route file if present in local outputs
+        real_route = Path(
+            "/home/eai/VLN/substation_vln/outputs/220kv_erfeishan/planning/"
+            "natural_language_route/natural_language_route_20260717_222736_safe.json"
+        )
+        if real_route.is_file():
+            real_handoff = load_stage1_handoff(real_route)
+            self.assertEqual(real_handoff.equipment_name, "1#duanluqi_1")
+            self.assertAlmostEqual(real_handoff.start_pose.tilt_deg, 44.3288, places=2)
 
 
 if __name__ == "__main__":

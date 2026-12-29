@@ -26,7 +26,8 @@ from substation_vln.mapping.src.map_builder.derived_map import (  # noqa: E402
     build_derived_layers,
     build_traversal_cost_map,
 )
-from substation_vln.common.config.loader import load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.loader import load_tool_config, load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR  # noqa: E402
 from substation_vln.common.utils.io import write_json  # noqa: E402
 from substation_vln.mapping.src.visualization.map_images import (  # noqa: E402
     save_cost_png,
@@ -35,7 +36,7 @@ from substation_vln.mapping.src.visualization.map_images import (  # noqa: E402
 )
 
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "map_builder" / "build_planning_map.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "mapping.yaml"
 
 
 def output_path(output_dir: Path, outputs: dict, key: str) -> Path:
@@ -47,7 +48,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = parser.parse_args()
 
-    config = load_yaml_config(args.config)
+    config = load_tool_config(args.config, section="build_planning_map")
     annotation_path = resolve_project_path(config["paths"]["annotation"])
     output_dir = resolve_project_path(config["paths"]["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)

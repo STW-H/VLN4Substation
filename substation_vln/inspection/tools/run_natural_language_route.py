@@ -18,7 +18,8 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.loader import load_tool_config, load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR  # noqa: E402
 from substation_vln.common.utils.io import read_json, write_json  # noqa: E402
 from substation_vln.global_navigation.src.planner import plan_route  # noqa: E402
 from substation_vln.global_navigation.src.visualization.route import draw_route_segments  # noqa: E402
@@ -32,7 +33,7 @@ from substation_vln.inspection.src.tasks import (  # noqa: E402
 )
 
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "run_natural_language_route.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "inspection.yaml"
 
 
 def load_saved_plan(path: Path) -> RoutePlan:
@@ -54,7 +55,7 @@ def main() -> int:
     parser.add_argument("--random-seed", type=int)
     parser.add_argument("--no-display", action="store_true")
     args = parser.parse_args()
-    config = load_yaml_config(args.config)
+    config = load_tool_config(args.config, section="run_natural_language_route")
     configured_instruction = str(config.get("instruction", "")).strip()
     if args.plan_json is None and not configured_instruction:
         raise SystemExit("config.instruction 不能为空。")

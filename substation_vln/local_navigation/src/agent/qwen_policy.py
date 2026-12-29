@@ -46,6 +46,15 @@ def _resize_for_prompt(src: Path, dst_dir: Path, max_width: int) -> Path:
         return out
 
 
+def _parse_strict_bool(value: object, *, field_name: str, default: bool | None = None) -> bool:
+    """Require a true JSON boolean so strings like 'false' can never evaluate to True."""
+    if value is None and default is not None:
+        return default
+    if isinstance(value, bool):
+        return value
+    raise ValueError(f"Field {field_name!r} must be a JSON boolean (true/false), got {value!r}")
+
+
 def _extract_json_object(text: str) -> dict:
     cleaned = text.strip()
     if cleaned.startswith("```"):
@@ -157,6 +166,7 @@ class QwenLocalPolicy:
         frontiers: Sequence[LocalFrontier],
         zoom_config: ZoomConfig,
         scratch_dir: Path,
+        context_scan_snapshots: Sequence[LocalSnapshot] = (),
     ) -> PolicyDecision:
         """Send multi-image context (independent snapshots + refs + radar + current view) to Qwen3.5-9B."""
         images: list[Path] = []
@@ -177,7 +187,14 @@ class QwenLocalPolicy:
         # 3. User-annotated reference preview images (up to 2)
         for idx, ref_img in enumerate(prior_bundle.existing_reference_images(max_items=2)):
             add_img(ref_img, f"人工标注参考图#{idx + 1}（青框=整机外观，绿框=目标部位位置）")
-        # 4. Independent 3D-Mem candidate snapshots (up to remaining budget)
+        # 3b. Initial vertical scan context frames (read-only context, not goto_snapshot targets)
+        for scan_snap in context_scan_snapshots:
+            if len(images) < self.max_images and Path(scan_snap.image_path).is_file():
+                add_img(
+                    Path(scan_snap.image_path),
+                    f"入场扫视图（仅作环境参考，tilt={scan_snap.pose.tilt_deg:.0f}°, zoom={scan_snap.pose.zoom:.2f}x）",
+                )
+        # 4. Independent 3D-Mem candidate snapshots (actionable goto_snapshot targets)
         valid_snapshot_ids: set[str] = set()
         snap_lines: list[str] = []
         for idx, snap in enumerate(candidate_snapshots):
@@ -224,13 +241,14 @@ class QwenLocalPolicy:
                 "决策要求：",
                 "1. 若当前实时画面中已明确看到目标巡视部位，请设 part_visible=true 且 action_type=\"enter_fine_align\"（若对应上面某条检测请填 matched_detection_index）。",
                 "2. 若画面中隐约看到目标所在区域但太小，可选 set_zoom 放大查看或 scan_gimbal 调整云台。",
-                "3. 若当前面看不到目标，优先根据标注参考图、方位图和记忆快照选择 goto_snapshot（优先验证未验证先验快照）或 explore_frontier 绕到目标所在方位。",
+                "3. 若当前面看不到目标，优先根据标注参考图、方位图和记忆快照选择 goto_snapshot（优先验证未验证先验快照）或 explore_frontier 绕到目标所在方位；选择 explore_frontier 时请同时给出目标部位大致高度档位 elevation（low=底部/低处约5°，mid=中部约32°，high=顶部/高处约58°）。",
                 "4. 若所有合理方向均已探索仍无目标，可选 give_up。",
                 "",
                 "请严格输出如下 JSON（不要附加其他文字）：",
                 '{"part_visible": false, "matched_detection_index": null, '
                 '"action_type": "goto_snapshot|explore_frontier|scan_gimbal|set_zoom|enter_fine_align|give_up", '
                 '"target_id": "快照id或扇区id或null", '
+                '"elevation": "low|mid|high|null", '
                 '"gimbal_delta_deg": {"pan": 0.0, "tilt": 0.0}, '
                 '"zoom": 1.0, '
                 '"reason": "一句简短理由"}',
@@ -269,20 +287,33 @@ class QwenLocalPolicy:
                 if action_type == "set_zoom" and zoom_val is None:
                     raise ValueError("set_zoom requires a numeric zoom value")
 
+                raw_elev = data.get("elevation")
+                elevation: str | None = None
+                if raw_elev is not None:
+                    elev_str = str(raw_elev).strip().lower()
+                    if elev_str in ("low", "mid", "high"):
+                        elevation = elev_str
+
                 gdelta = data.get("gimbal_delta_deg") or {}
                 pan_d = float(gdelta.get("pan", 0.0))
                 tilt_d = float(gdelta.get("tilt", 0.0))
                 m_idx = data.get("matched_detection_index")
                 matched_idx = int(m_idx) if isinstance(m_idx, int) and 0 <= m_idx < len(detections) else None
 
+                part_visible = _parse_strict_bool(
+                    data.get("part_visible"),
+                    field_name="part_visible",
+                    default=(action_type == "enter_fine_align"),
+                )
                 return PolicyDecision(
                     action_type=action_type,
-                    part_visible=bool(data.get("part_visible", action_type == "enter_fine_align")),
+                    part_visible=part_visible,
                     matched_detection_index=matched_idx,
                     target_id=target_id,
                     pan_delta_deg=pan_d,
                     tilt_delta_deg=tilt_d,
                     zoom=zoom_val,
+                    elevation=elevation,
                     reason=str(data.get("reason", "")).strip(),
                     raw_response=raw,
                     used_fallback=False,
@@ -318,6 +349,9 @@ class QwenLocalPolicy:
         try:
             raw = self._call_vlm(prompt, images)
             data = _extract_json_object(raw)
-            return bool(data.get("approved", False)), str(data.get("reason", "")).strip()
+            if "approved" not in data:
+                return False, "终审输出缺少 approved 布尔字段"
+            approved = _parse_strict_bool(data["approved"], field_name="approved")
+            return approved, str(data.get("reason", "")).strip()
         except Exception as exc:
             return False, f"终审解析失败: {exc}"

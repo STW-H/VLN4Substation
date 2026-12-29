@@ -11,7 +11,6 @@ from substation_vln.local_navigation.src.env.local_env import (
 )
 from substation_vln.local_navigation.src.env.radar_plot import (
     render_local_radar_image,
-    render_snapshot_collage,
 )
 from substation_vln.local_navigation.src.types import (
     FrontierStatus,
@@ -61,8 +60,9 @@ class LocalEnvTest(unittest.TestCase):
     def test_local_env_actions_zoom_and_collision_filter(self):
         smap = self._build_map()
         renderer = _DummyRenderer()
-        # Start near east face of equipment (x=11.0 is equipment edge; robot half length=0.45 -> x=11.55 facing west)
-        start = LocalPose(x=11.6, y=10.0, yaw_deg=180.0, pan_deg=0.0, tilt_deg=20.0, zoom=1.0)
+        # Start right next to eroded east face of equipment (edge at x=11.0 -> eroded boundary at x=11.4;
+        # stepping 0.1m forward to 11.35 collides with eroded footprint mask)
+        start = LocalPose(x=11.45, y=10.0, yaw_deg=180.0, pan_deg=0.0, tilt_deg=20.0, zoom=1.0)
         env = LocalInspectionEnv(
             smap,
             renderer,
@@ -91,13 +91,31 @@ class LocalEnvTest(unittest.TestCase):
         env.set_zoom(0.1)  # clamped to min_zoom=0.5
         self.assertAlmostEqual(env.pose.zoom, 0.5)
 
-        # Relocating to west side succeeds
+        # Relocating to west side routes around equipment with real path > straight-line distance
         west = LocalPose(x=7.0, y=10.0, yaw_deg=0.0, pan_deg=0.0, tilt_deg=35.0, zoom=2.2)
+        prev_x = env.pose.x
         ok, cur = env.move_to_pose(west)
         self.assertTrue(ok)
         self.assertAlmostEqual(cur.zoom, 2.2)
+        self.assertGreater(len(env.last_move_path_xy), 2)
+        self.assertGreater(env.last_move_distance_m, abs(prev_x - 7.0))
+        self.assertGreater(env.total_travel_distance_m, abs(prev_x - 7.0))
 
-    def test_radar_plot_and_snapshot_collage(self):
+    def test_reject_colliding_start_pose(self):
+        smap = self._build_map()
+        renderer = _DummyRenderer()
+        # (10.0, 10.0) is inside the equipment obstacle!
+        colliding = LocalPose(x=10.0, y=10.0, yaw_deg=0.0)
+        with self.assertRaisesRegex(ValueError, "collision"):
+            LocalInspectionEnv(
+                smap,
+                renderer,
+                equipment_center_xy=(10.0, 10.0),
+                equipment_radius_m=1.5,
+                start_pose=colliding,
+            )
+
+    def test_radar_plot(self):
         zoom_cfg = ZoomConfig()
         pose = LocalPose(x=13.0, y=10.0, yaw_deg=180.0, pan_deg=0.0, tilt_deg=30.0, zoom=2.0)
         frontier = LocalFrontier("F0", 0, 0.0, "mid", pose, 3.0, 1.2, FrontierStatus.UNEXPLORED)
@@ -111,9 +129,6 @@ class LocalEnvTest(unittest.TestCase):
                 "1#zhubian", (10.0, 10.0), (9.0, 9.0, 11.0, 11.0), pose, [frontier], [snap], zoom_cfg
             )
             self.assertEqual(radar.shape, (640, 640, 3))
-            collage = render_snapshot_collage([snap, snap, snap], max_items=4, tile_size=(160, 90))
-            self.assertIsNotNone(collage)
-            self.assertEqual(collage.shape, (2 * (90 + 30), 2 * 160, 3))
 
 
 if __name__ == "__main__":

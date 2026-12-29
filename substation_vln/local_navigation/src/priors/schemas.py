@@ -18,6 +18,7 @@ COMMON_PART_PROMPTS_ZH_TO_EN: dict[str, str] = {
     "呼吸器": "cylindrical glass silica gel breather",
     "吸湿器": "cylindrical glass silica gel breather",
     "储油柜": "cylindrical oil conservator tank",
+    "套管接头": "metal electrical terminal clamp on insulator bushing",
     "套管": "tall ceramic insulator bushing",
     "高压套管": "tall ceramic insulator bushing",
     "瓷套管": "porcelain insulator column",
@@ -27,7 +28,9 @@ COMMON_PART_PROMPTS_ZH_TO_EN: dict[str, str] = {
     "机构箱": "metal electrical operating cabinet",
     "操动机构箱": "metal electrical operating cabinet",
     "接线端子": "metal electrical wire connector",
+    "分接开关": "transformer tap changer",
     "均压环": "metal grading ring",
+    "避雷器": "surge arrester",
     "避雷器计数器": "small circular surge counter meter",
     "计数器": "small circular counter meter",
 }

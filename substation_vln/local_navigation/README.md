@@ -1,6 +1,6 @@
 # 第二阶段 · 局部视觉语言导航
 
-官方 [3D-Mem](https://github.com/UMass-Embodied-AGI/3D-Mem) 保存在 `external/3D-Mem/`，上游代码保持独立。[配置](configs/3d_mem.yaml) 记录源码目录和已验证的提交号。
+官方 [3D-Mem](https://github.com/UMass-Embodied-AGI/3D-Mem) 保存在 `external/3D-Mem/`，上游代码保持独立。[配置](../configs/local_navigation.yaml) 记录源码目录、SAM 3.1 参数及局部巡视全部配置。
 
 ## 从仓库根目录验证
 
@@ -73,18 +73,22 @@ snapshots = cluster_snapshots(
 
 官方源码使用顶层 `src` 导入。适配代码按文件路径加载聚类模块，避免把上游目录加入全局 `PYTHONPATH`。地图、A* 和仿真不需要导入 3D-Mem。
 
-## 局部部位标注与闭环巡视（3DGS RGB-D + 局部 3D-Mem + 光学变焦）
+## 局部闭环巡视（3DGS RGB-D + 局部 3D-Mem + 光学变焦）
 
-详细设计见 [local_inspection_technical_design.md](docs/local_inspection_technical_design.md)，默认配置位于 [local_inspection.yaml](configs/local_inspection.yaml)。
+详细设计见 [local_navigation_design.md](../docs/local_navigation_design.md)，默认配置位于 [configs/local_navigation.yaml](../configs/local_navigation.yaml)（站点共享路径见 [configs/sites/220kv_erfeishan.yaml](../configs/sites/220kv_erfeishan.yaml)）。
 
-### 1. 用 3DGS 交互工具标注设备外观与巡视部位
+### 1. 前置标注与一键就绪检查（位于 `mapping/` 模块）
+
+3DGS 设备外观与巡视部位交互标注指南见 [part_annotation_guide.md](../docs/part_annotation_guide.md)：
 
 ```bash
 conda activate vln
-python substation_vln/local_navigation/tools/annotate_equipment_parts.py --equipment 1#zhubian
-```
+# 标注目标设备外观与巡视部位
+python substation_vln/mapping/tools/annotate_equipment_parts.py --equipment 1#zhubian
 
-按 `N/P` 切换环设备安全扇区，`W/A/S/D` 与 `J/L/I/K` 微调底盘与云台，`+/-` 或鼠标滚轮连续调节 `0.5x–5.0x` 光学变焦（`1/2/3/4` 快捷切 `0.5x/1.0x/2.5x/5.0x`），`E` 框选整机外观、`B` 框选待巡视部位并命名，`Enter/Space` 保存。工具会自动利用 3DGS 同步渲染的深度图反算部位的站内 3D 坐标，保存到 `substation_vln/data/priors/annotations/220kv_erfeishan/<equipment>.json`。
+# 运行巡视前一键检查所有前置工作（建图、配准、几何、部位标注、权重及可选 Qwen 服务）
+python substation_vln/mapping/tools/check_prerequisites.py --equipment 1#zhubian --part 油位计 --check-qwen
+```
 
 ### 2. 启动扩容后的本地 Qwen3.5-9B 服务并运行局部巡视
 
@@ -93,10 +97,15 @@ python substation_vln/local_navigation/tools/annotate_equipment_parts.py --equip
 conda activate qwen
 python -m substation_vln.common.models.qwen --gpu 1 --max-images 12 --max-model-len 16384
 
-# 终端 2：运行局部巡视（支持 online_only / annotation_only / full_prior 消融模式）
+# 终端 2：检查前置工作通过后直接运行局部巡视
 conda activate vln
+python substation_vln/mapping/tools/check_prerequisites.py --equipment 1#zhubian --part 油位计 --check-qwen && \
 python substation_vln/local_navigation/tools/run_local_inspection.py \
   --equipment 1#zhubian --part 油位计 --ablation full_prior
+
+# 或直接从第一阶段最新自然语言规划路线自动衔接终点位姿与云台角度：
+python substation_vln/local_navigation/tools/run_local_inspection.py \
+  --latest-route --part 压力表 --ablation full_prior
 ```
 
 ## 运行范围

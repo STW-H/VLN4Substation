@@ -42,4 +42,6 @@ class CameraConfig:
 
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> "CameraConfig":
-        return cls(**values)
+        allowed = {f.name for f in cls.__dataclass_fields__.values()}
+        filtered = {k: v for k, v in values.items() if k in allowed}
+        return cls(**filtered)

@@ -1,0 +1,507 @@
+{
+  "site": "220kv_erfeishan",
+  "equipment_name": "1#zhubian",
+  "equipment_type": "bianyaqi",
+  "equipment_center_xyz": [
+    519134.1385062587,
+    3344593.6209660876,
+    7.421438300001569
+  ],
+  "equipment_bounds_min_xyz": [
+    519129.2121068783,
+    3344589.824256478,
+    0.22054196755948396
+  ],
+  "equipment_bounds_max_xyz": [
+    519139.0649056392,
+    3344597.4176756972,
+    14.622334632443653
+  ],
+  "views": [
+    {
+      "view_id": "view_001",
+      "image_path": "images/1#zhubian/view_001.png",
+      "annotated_preview_path": "images/1#zhubian/view_001_preview.png",
+      "pose": {
+        "x": 519147.50558692974,
+        "y": 3344593.92090432,
+        "yaw_deg": 179.57106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 17.0,
+        "zoom": 1.0
+      },
+      "azimuth_deg": 1.29,
+      "distance_m": 13.37,
+      "equipment_boxes": [
+        [
+          307,
+          280,
+          916,
+          666
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_002",
+      "image_path": "images/1#zhubian/view_002.png",
+      "annotated_preview_path": "images/1#zhubian/view_002_preview.png",
+      "pose": {
+        "x": 519134.92516511626,
+        "y": 3344605.3036044594,
+        "yaw_deg": -90.42893823274335,
+        "pan_deg": 0.0,
+        "tilt_deg": 17.0,
+        "zoom": 1.0
+      },
+      "azimuth_deg": 86.15,
+      "distance_m": 11.709,
+      "equipment_boxes": [
+        [
+          270,
+          184,
+          1140,
+          658
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_003",
+      "image_path": "images/1#zhubian/view_003.png",
+      "annotated_preview_path": "images/1#zhubian/view_003_preview.png",
+      "pose": {
+        "x": 519121.8404766078,
+        "y": 3344588.2291520718,
+        "yaw_deg": 44.57106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 17.0,
+        "zoom": 1.0
+      },
+      "azimuth_deg": 203.67,
+      "distance_m": 13.428,
+      "equipment_boxes": [
+        [
+          532,
+          183,
+          1210,
+          679
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_004",
+      "image_path": "images/1#zhubian/view_004.png",
+      "annotated_preview_path": "images/1#zhubian/view_004_preview.png",
+      "pose": {
+        "x": 519138.07501868496,
+        "y": 3344581.94432322,
+        "yaw_deg": 112.07106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 17.0,
+        "zoom": 1.0
+      },
+      "azimuth_deg": 288.63,
+      "distance_m": 12.322,
+      "equipment_boxes": [
+        [
+          266,
+          260,
+          1041,
+          663
+        ]
+      ],
+      "parts": [],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_005",
+      "image_path": "images/1#zhubian/view_005.png",
+      "annotated_preview_path": "images/1#zhubian/view_005_preview.png",
+      "pose": {
+        "x": 519140.7410330426,
+        "y": 3344584.6520473445,
+        "yaw_deg": 134.57106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 1.762
+      },
+      "azimuth_deg": 306.36,
+      "distance_m": 11.137,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "taoguan#1",
+          "name_zh": "taoguan#1",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            724,
+            270,
+            818,
+            375
+          ],
+          "xyz_world": [
+            519135.4384,
+            3344591.6227,
+            5.4389
+          ],
+          "description": "input side",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan#1",
+          "name_zh": "taoguan#1",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            602,
+            323,
+            687,
+            439
+          ],
+          "xyz_world": [
+            519133.859,
+            3344591.6817,
+            5.3639
+          ],
+          "description": "input side",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan#1",
+          "name_zh": "taoguan#1",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            386,
+            421,
+            449,
+            504
+          ],
+          "xyz_world": [
+            519129.8993,
+            3344591.8315,
+            5.6449
+          ],
+          "description": "input side",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_006",
+      "image_path": "images/1#zhubian/view_006.png",
+      "annotated_preview_path": "images/1#zhubian/view_006_preview.png",
+      "pose": {
+        "x": 519134.7496901784,
+        "y": 3344603.5515838233,
+        "yaw_deg": -90.42893823274335,
+        "pan_deg": 0.0,
+        "tilt_deg": 41.0,
+        "zoom": 0.881
+      },
+      "azimuth_deg": 86.48,
+      "distance_m": 9.949,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "taoguan#2",
+          "name_zh": "taoguan#2",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            566,
+            382,
+            616,
+            438
+          ],
+          "xyz_world": [
+            519135.4965,
+            3344596.0349,
+            6.387
+          ],
+          "description": "output side",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan#2",
+          "name_zh": "taoguan#2",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            738,
+            382,
+            794,
+            434
+          ],
+          "xyz_world": [
+            519132.6285,
+            3344596.0101,
+            6.4791
+          ],
+          "description": "output side",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan#2",
+          "name_zh": "taoguan#2",
+          "sam31_prompt": "transformer bushing joint",
+          "xyxy": [
+            910,
+            388,
+            959,
+            442
+          ],
+          "xyz_world": [
+            519129.8426,
+            3344595.9686,
+            6.3844
+          ],
+          "description": "output side",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_007",
+      "image_path": "images/1#zhubian/view_007.png",
+      "annotated_preview_path": "images/1#zhubian/view_007_preview.png",
+      "pose": {
+        "x": 519139.94899100316,
+        "y": 3344601.1469074045,
+        "yaw_deg": -135.42893823274335,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.5
+      },
+      "azimuth_deg": 52.33,
+      "distance_m": 9.508,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "sanrefengshan",
+          "name_zh": "sanrefengshan",
+          "sam31_prompt": "transformer fan",
+          "xyxy": [
+            393,
+            297,
+            810,
+            583
+          ],
+          "xyz_world": [
+            519137.532,
+            3344598.057,
+            1.7551
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_008",
+      "image_path": "images/1#zhubian/view_008.png",
+      "annotated_preview_path": "images/1#zhubian/view_008_preview.png",
+      "pose": {
+        "x": 519125.71066861425,
+        "y": 3344589.7705214326,
+        "yaw_deg": 44.57106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.787
+      },
+      "azimuth_deg": 204.55,
+      "distance_m": 9.266,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "youweiji",
+          "name_zh": "youweiji",
+          "sam31_prompt": "transformer oil level gauge",
+          "xyxy": [
+            612,
+            169,
+            694,
+            240
+          ],
+          "xyz_world": [
+            519129.627,
+            3344593.3807,
+            5.8161
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_009",
+      "image_path": "images/1#zhubian/view_009.png",
+      "annotated_preview_path": "images/1#zhubian/view_009_preview.png",
+      "pose": {
+        "x": 519144.0627896599,
+        "y": 3344594.951917844,
+        "yaw_deg": -157.92893823274335,
+        "pan_deg": 0.0,
+        "tilt_deg": 9.0,
+        "zoom": 0.787
+      },
+      "azimuth_deg": 7.64,
+      "distance_m": 10.013,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "youzaitiaoyakaiguan",
+          "name_zh": "youzaitiaoyakaiguan",
+          "sam31_prompt": "on load voltage regulating switch",
+          "xyxy": [
+            675,
+            366,
+            751,
+            473
+          ],
+          "xyz_world": [
+            519139.9858,
+            3344593.9485,
+            1.1652
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_010",
+      "image_path": "images/1#zhubian/view_010.png",
+      "annotated_preview_path": "images/1#zhubian/view_010_preview.png",
+      "pose": {
+        "x": 519137.02128301305,
+        "y": 3344582.699078656,
+        "yaw_deg": 89.57106176725665,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.881
+      },
+      "azimuth_deg": 284.79,
+      "distance_m": 11.296,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "taoguan",
+          "name_zh": "taoguan",
+          "sam31_prompt": "bushing",
+          "xyxy": [
+            452,
+            329,
+            494,
+            421
+          ],
+          "xyz_world": [
+            519134.2808,
+            3344591.2864,
+            4.7402
+          ],
+          "description": "",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan",
+          "name_zh": "taoguan",
+          "sam31_prompt": "bushing",
+          "xyxy": [
+            538,
+            339,
+            583,
+            425
+          ],
+          "xyz_world": [
+            519135.7314,
+            3344591.2869,
+            4.6802
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    },
+    {
+      "view_id": "view_011",
+      "image_path": "images/1#zhubian/view_011.png",
+      "annotated_preview_path": "images/1#zhubian/view_011_preview.png",
+      "pose": {
+        "x": 519133.0762516125,
+        "y": 3344602.572918836,
+        "yaw_deg": -90.42893823274335,
+        "pan_deg": 0.0,
+        "tilt_deg": 25.0,
+        "zoom": 0.787
+      },
+      "azimuth_deg": 96.77,
+      "distance_m": 9.015,
+      "equipment_boxes": [],
+      "parts": [
+        {
+          "part_id": "taoguan1",
+          "name_zh": "taoguan1",
+          "sam31_prompt": "bushing",
+          "xyxy": [
+            463,
+            214,
+            541,
+            366
+          ],
+          "xyz_world": [
+            519135.2676,
+            3344595.7043,
+            5.5064
+          ],
+          "description": "",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan1",
+          "name_zh": "taoguan1",
+          "sam31_prompt": "bushing",
+          "xyxy": [
+            636,
+            213,
+            687,
+            369
+          ],
+          "xyz_world": [
+            519132.6818,
+            3344595.6655,
+            5.4663
+          ],
+          "description": "",
+          "quality_score": 0.9
+        },
+        {
+          "part_id": "taoguan1",
+          "name_zh": "taoguan1",
+          "sam31_prompt": "bushing",
+          "xyxy": [
+            788,
+            210,
+            852,
+            364
+          ],
+          "xyz_world": [
+            519130.0499,
+            3344595.6485,
+            5.6057
+          ],
+          "description": "",
+          "quality_score": 0.9
+        }
+      ],
+      "source": "user_annotated"
+    }
+  ]
+}

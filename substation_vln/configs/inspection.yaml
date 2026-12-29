@@ -1,0 +1,66 @@
+# Natural-language instruction parsing, route orchestration, and Habitat-GS playback/viewing.
+# Shared site paths and camera specs are inherited from configs/sites/220kv_erfeishan.yaml.
+
+# DeepSeek is used only for text-to-structured-route parsing.
+# Set the key via DEEPSEEK_API_KEY or .secrets/deepseek_api_key (never inside YAML).
+deepseek:
+  api_key_env: DEEPSEEK_API_KEY
+  api_key_file: .secrets/deepseek_api_key
+  base_url: https://api.deepseek.com
+  model: deepseek-v4-pro
+  timeout_s: 60.0
+
+parse_instruction:
+  instruction: >-
+    请从第一个机器人起点出发，巡视1#duanluqi_1，今天天气不好，注意安全。
+  catalog:
+    robot_start_points: "@paths.robot_start_points"
+    goal_regions_metadata: "@paths.goal_regions_metadata"
+    semantic_catalog: "@paths.task_semantic_catalog"
+
+run_natural_language_route:
+  instruction: >-
+    你的起始位置是我标注的第一个位置，请你去巡视1#duanluqi_1设备，天气不好，注意安全。
+  paths:
+    output_dir: "@paths.natural_language_route_dir"
+  start:
+    yaw_deg: 0.0
+    random_seed: null
+  display:
+    window_name: Natural-language inspection route
+    max_window_width: 1400
+    max_window_height: 1000
+    ortho_max_resolution: 2048
+    path_line_width: 3
+
+play_planned_route:
+  paths:
+    # null selects the newest natural_language_route_*.json in route_dir.
+    route_json: null
+    route_dir: "@paths.natural_language_route_dir"
+  playback:
+    linear_speed_mps: 0.5
+    angular_speed_deg_s: 30.0
+    # motion_tangent keeps first-person viewing direction aligned with XY travel.
+    # body reproduces the planned robot body yaw, including lateral motion.
+    travel_yaw_source: motion_tangent
+    fps: 24
+    loop: false
+    apply_terminal_camera_pose: true
+    terminal_hold_s: 3.0
+  display:
+    window_name: Habitat-GS Planned Route - First Person
+
+view_gaussian:
+  input: "@paths.gaussian"
+  width: 2160
+  height: 1440
+  fps: 24
+  snapshot: false
+  output: "@paths.gaussian_snapshot"
+  viewer: "@paths.habitat_gs_viewer"
+  y_up_cache: null
+  already_y_up: false
+  position: [0.0, 1.5, 3.0]
+  yaw_deg: 0.0
+  pitch_deg: 0.0

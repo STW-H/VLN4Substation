@@ -12,8 +12,8 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import load_yaml_config, resolve_project_path  # noqa: E402
-from substation_vln.common.config.paths import OUTPUTS_ERFEISHAN_DIR  # noqa: E402
+from substation_vln.common.config.loader import load_tool_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR, OUTPUTS_ERFEISHAN_DIR  # noqa: E402
 from substation_vln.common.utils.io import read_json, write_json  # noqa: E402
 from substation_vln.inspection.src.tasks import (  # noqa: E402
     DeepSeekRouteParser,
@@ -22,7 +22,7 @@ from substation_vln.inspection.src.tasks import (  # noqa: E402
 )
 
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "parse_inspection_instruction.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "inspection.yaml"
 
 
 def default_output_path() -> Path:
@@ -36,7 +36,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
 
-    config = load_yaml_config(args.config)
+    config = load_tool_config(args.config, section="parse_instruction")
     instruction = str(config.get("instruction", "")).strip()
     if not instruction:
         raise SystemExit("config.instruction 不能为空。")

@@ -13,15 +13,16 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from substation_vln.mapping.src.annotation.annotator import OrthoImageAnnotator  # noqa: E402
-from substation_vln.common.config.loader import config_path, config_value, load_yaml_config  # noqa: E402
+from substation_vln.common.config.loader import config_path, config_value, load_tool_config  # noqa: E402
 from substation_vln.common.config.paths import (  # noqa: E402
     ANNOTATION_SESSIONS_ERFEISHAN_DIR,
+    CONFIGS_DIR,
     ORTHOPHOTO_ERFEISHAN_DIR,
 )
 
 
 DEFAULT_IMAGE = ORTHOPHOTO_ERFEISHAN_DIR / "axis_corrected_pointcloud_ortho_8k.png"
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "annotation" / "annotate.yaml"
+DEFAULT_CONFIG = CONFIGS_DIR / "mapping.yaml"
 
 
 def default_annotation_output_path() -> Path:
@@ -40,7 +41,7 @@ def main() -> int:
     pre_parser = argparse.ArgumentParser(add_help=False)
     pre_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="YAML file with default tool arguments")
     pre_args, _ = pre_parser.parse_known_args()
-    config = load_yaml_config(pre_args.config)
+    config = load_tool_config(pre_args.config, section="annotate")
 
     parser = argparse.ArgumentParser(
         description="Annotate 2D map semantics and inspection-equipment footprints.",

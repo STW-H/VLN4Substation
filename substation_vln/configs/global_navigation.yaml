@@ -1,0 +1,95 @@
+# Stage 1 global navigation configurations (goal regions, improved A*, baseline A*).
+# Movement mode weights live in configs/modes/{normal,fast,safe}.yaml.
+
+build_goal_regions:
+  paths:
+    output_dir: "@paths.goal_regions_dir"
+  robot:
+    safety_margin_m: 0.0
+  camera:
+    tilt_min_deg: 20.0
+    tilt_max_deg: 70.0
+    preferred_tilt_deg: 45.0
+  observation_profiles:
+    default:
+      vertical_min_fraction: 0.5
+      vertical_max_fraction: 1.0
+      tilt_min_deg: 30.0
+      tilt_max_deg: 70.0
+      preferred_tilt_deg: 45.0
+    bianyaqi:
+      vertical_min_fraction: 0.0
+      vertical_max_fraction: 1.0
+      tilt_min_deg: 30.0
+      tilt_max_deg: 60.0
+      preferred_tilt_deg: 45.0
+  geometry:
+    ground_z_m: 0.0
+    ground_clearance_m: 0.15
+    scan_stride: 2
+    chunk_size: 2000000
+    max_points_per_equipment: 500000
+    lower_percentile: 1.0
+    upper_percentile: 99.5
+    reuse_cache: true
+  visibility:
+    enabled: true
+    voxel_size_m: 0.2
+    ground_z_m: 0.0
+    ground_clearance_m: 0.15
+    max_z_m: 35.0
+    chunk_size: 2000000
+    reuse_cache: true
+    clearance_radius_m: 0.4
+    include_voxel_uncertainty: true
+    ray_step_m: 0.1
+    camera_exclusion_m: 0.4
+    target_exclusion_m: 0.4
+    batch_size: 512
+  generation:
+    observation_model: roi_conical_approach
+    min_candidate_distance_m: 0.2
+    candidate_stride_cells: 4
+    max_search_radius_m: 30.0
+  visualization:
+    tilt_cost_weight: 15.0
+    goal_marker_radius_px: 1
+  outputs:
+    equipment_geometry: equipment_geometry.json
+    visibility_voxels: visibility_voxels.npz
+    goal_regions_npz: inspection_goal_regions.npz
+    metadata: inspection_goal_regions_metadata.json
+    overlay_png: inspection_goal_regions_overlay.png
+
+run_region_goal_astar:
+  movement_mode_config: "@paths.default_movement_mode"
+  paths:
+    output_dir: "@paths.region_goal_astar_dir"
+  start:
+    yaw_deg: 0.0
+    random_seed: null
+  display:
+    window_name: Region-goal A* start pose
+    max_window_width: 1400
+    max_window_height: 1000
+    path_line_width: 3
+    goal_marker_radius_px: 1
+    ortho_max_resolution: 2048
+    target_overlay_alpha: 0.65
+    goal_overlay_alpha: 0.80
+
+run_baseline_astar:
+  paths:
+    metadata: "@paths.planning_metadata"
+    output_dir: "@paths.baseline_astar_dir"
+  astar:
+    connectivity: 8
+    cost_weight: 1.0
+    heuristic_weight: 1.0
+    min_traversal_cost: 0.000001
+  display:
+    window_name: Baseline A* start selection
+    max_window_width: 1400
+    max_window_height: 1000
+    path_line_width: 3
+    point_radius: 5

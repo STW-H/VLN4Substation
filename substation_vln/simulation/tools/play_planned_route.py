@@ -18,7 +18,8 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from substation_vln.common.config.loader import load_yaml_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.loader import load_tool_config, resolve_project_path  # noqa: E402
+from substation_vln.common.config.paths import CONFIGS_DIR  # noqa: E402
 from substation_vln.common.utils.io import read_json  # noqa: E402
 from substation_vln.simulation.src.rendering.coordinate_transforms import (  # noqa: E402
     world_camera_to_raw_gaussian_pose,
@@ -31,9 +32,7 @@ from substation_vln.simulation.src.visualization.trajectory_player import (  # n
 )
 
 
-DEFAULT_CONFIG = (
-    Path(__file__).resolve().parents[1] / "configs" / "play_planned_route_erfeishan.yaml"
-)
+DEFAULT_CONFIG = CONFIGS_DIR / "inspection.yaml"
 
 
 def latest_route(route_dir: Path) -> Path:
@@ -66,7 +65,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--route", type=Path, help="Override paths.route_json")
     args = parser.parse_args()
-    config = load_yaml_config(args.config)
+    config = load_tool_config(args.config, section="play_planned_route")
     paths = config["paths"]
 
     if args.route:

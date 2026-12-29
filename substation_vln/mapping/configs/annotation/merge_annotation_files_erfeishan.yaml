@@ -1,6 +1,0 @@
-# Default arguments for mapping/tools/merge_annotation_files.py
-
-annotation_dir: substation_vln/data/annotations/220kv_erfeishan/sessions
-image: substation_vln/data/processed/220kv_erfeishan/orthophoto/axis_corrected_pointcloud_ortho_8k.png
-output: substation_vln/data/annotations/220kv_erfeishan/annotations_merged.json
-review_max_resolution: 2048

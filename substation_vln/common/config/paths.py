@@ -7,6 +7,8 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = PACKAGE_ROOT.parent
+CONFIGS_DIR = PACKAGE_ROOT / "configs"
+DEFAULT_SITE_CONFIG = CONFIGS_DIR / "sites" / "220kv_erfeishan.yaml"
 CHECKPOINTS_DIR = PACKAGE_ROOT / "checkpoints"
 
 RAW_ERFEISHAN_DIR = PACKAGE_ROOT / "data" / "raw" / "220kv_erfeishan"

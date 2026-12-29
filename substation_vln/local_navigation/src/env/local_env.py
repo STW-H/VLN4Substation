@@ -59,9 +59,15 @@ class HabitatGSZoomAdapter:
         )
 
         registration = read_json(registration_json)
-        self.gaussian_to_world = np.asarray(
-            registration["transform_gaussian_to_pointcloud"], dtype=np.float64
-        )
+        matrix_raw = registration.get("final_matrix")
+        if matrix_raw is None:
+            matrix_raw = registration.get("transform_gaussian_to_pointcloud")
+        if matrix_raw is None:
+            raise KeyError(
+                f"Registration JSON {registration_json} missing 'final_matrix' "
+                "(and fallback 'transform_gaussian_to_pointcloud')"
+            )
+        self.gaussian_to_world = np.asarray(matrix_raw, dtype=np.float64)
         # Uniform similarity scale mapping raw Gaussian units into station metric units.
         det = abs(float(np.linalg.det(self.gaussian_to_world[:3, :3])))
         self.depth_scale = det ** (1.0 / 3.0) if det > 1e-12 else 1.0
@@ -197,21 +203,23 @@ class HardSafetyMap:
             return 0.0
         return float(self.clearance_m[cell[0], cell[1]])
 
-    def has_local_safe_path(
+    def plan_local_safe_path(
         self,
         start_xy: tuple[float, float],
         goal_xy: tuple[float, float],
         center_xy: tuple[float, float],
         local_radius_m: float,
         stride_cells: int = 2,
-    ) -> bool:
-        """Check whether a collision-free 2D path exists inside the local window around center_xy."""
+    ) -> list[tuple[float, float]] | None:
+        """Plan a collision-free 2D waypoint path inside the local window around center_xy."""
         start_cell = self.world_to_cell(*start_xy)
         goal_cell = self.world_to_cell(*goal_xy)
         if start_cell is None or goal_cell is None:
-            return False
+            return None
         if not self.any_heading_free_mask[start_cell] or not self.any_heading_free_mask[goal_cell]:
-            return False
+            return None
+        if math.hypot(goal_xy[0] - start_xy[0], goal_xy[1] - start_xy[1]) <= 1e-4:
+            return [(float(start_xy[0]), float(start_xy[1]))]
 
         stride = max(1, int(stride_cells))
         min_x = center_xy[0] - local_radius_m
@@ -240,6 +248,7 @@ class HardSafetyMap:
 
         open_heap: list[tuple[float, float, int, int]] = [(heuristic(sr, sc), 0.0, sr, sc)]
         g_cost: dict[tuple[int, int], float] = {(sr, sc): 0.0}
+        came_from: dict[tuple[int, int], tuple[int, int]] = {}
         neighbors = (
             (-stride, 0, float(stride)),
             (stride, 0, float(stride)),
@@ -250,10 +259,12 @@ class HardSafetyMap:
             (stride, -stride, stride * math.sqrt(2.0)),
             (stride, stride, stride * math.sqrt(2.0)),
         )
+        reached: tuple[int, int] | None = None
         while open_heap:
             _, cur_g, r, c = heapq.heappop(open_heap)
             if abs(r - gr) <= stride and abs(c - gc) <= stride:
-                return True
+                reached = (r, c)
+                break
             if cur_g > g_cost.get((r, c), float("inf")) + 1e-9:
                 continue
             for dr, dc, step in neighbors:
@@ -262,15 +273,49 @@ class HardSafetyMap:
                     continue
                 if not free[nr, nc]:
                     continue
-                # Check midpoint cell so stride jumps cannot tunnel across thin walls.
                 mr, mc = (r + nr) // 2, (c + nc) // 2
                 if not free[mr, mc]:
                     continue
                 ng = cur_g + step
                 if ng < g_cost.get((nr, nc), float("inf")):
                     g_cost[(nr, nc)] = ng
+                    came_from[(nr, nc)] = (r, c)
                     heapq.heappush(open_heap, (ng + heuristic(nr, nc), ng, nr, nc))
-        return False
+
+        if reached is None:
+            return None
+
+        cells: list[tuple[int, int]] = [reached]
+        cur = reached
+        while cur in came_from:
+            cur = came_from[cur]
+            cells.append(cur)
+        cells.reverse()
+
+        waypoints: list[tuple[float, float]] = [(float(start_xy[0]), float(start_xy[1]))]
+        for r, c in cells[1:]:
+            wx, wy = self.cell_to_world(r, c)
+            if math.hypot(wx - waypoints[-1][0], wy - waypoints[-1][1]) > 1e-4:
+                waypoints.append((wx, wy))
+        if math.hypot(goal_xy[0] - waypoints[-1][0], goal_xy[1] - waypoints[-1][1]) > 1e-4:
+            waypoints.append((float(goal_xy[0]), float(goal_xy[1])))
+        return waypoints
+
+    def has_local_safe_path(
+        self,
+        start_xy: tuple[float, float],
+        goal_xy: tuple[float, float],
+        center_xy: tuple[float, float],
+        local_radius_m: float,
+        stride_cells: int = 2,
+    ) -> bool:
+        """Check whether a collision-free 2D path exists inside the local window around center_xy."""
+        return (
+            self.plan_local_safe_path(
+                start_xy, goal_xy, center_xy, local_radius_m, stride_cells=stride_cells
+            )
+            is not None
+        )
 
 
 class LocalInspectionEnv:
@@ -297,10 +342,11 @@ class LocalInspectionEnv:
         gimbal_limits: GimbalLimits | None = None,
         zoom_config: ZoomConfig | None = None,
         local_radius_margin_m: float = 8.0,
-        fine_step_forward_m: float = 0.4,
-        fine_step_lateral_m: float = 0.3,
+        fine_step_forward_m: float = 0.1,
+        fine_step_lateral_m: float = 0.1,
         fine_turn_deg: float = 22.5,
-        path_step_check_m: float = 0.1,
+        path_step_check_m: float = 0.05,
+        validate_start_pose: bool = True,
     ) -> None:
         self.safety_map = safety_map
         self.renderer = renderer
@@ -314,7 +360,16 @@ class LocalInspectionEnv:
         self.fine_turn_deg = float(fine_turn_deg)
         self.path_step_check_m = float(path_step_check_m)
 
-        self.pose = self._sanitize_pose(start_pose)
+        sanitized_start = self._sanitize_pose(start_pose)
+        if validate_start_pose and not self.is_pose_safe(sanitized_start):
+            raise ValueError(
+                f"Start pose is in collision or outside local safety zone: {sanitized_start.to_dict()}"
+            )
+        self.pose = sanitized_start
+        self.executed_path_xy: list[tuple[float, float]] = [(self.pose.x, self.pose.y)]
+        self.total_travel_distance_m: float = 0.0
+        self.last_move_path_xy: list[tuple[float, float]] = []
+        self.last_move_distance_m: float = 0.0
 
     def _sanitize_pose(self, pose: LocalPose) -> LocalPose:
         return LocalPose(
@@ -431,7 +486,15 @@ class LocalInspectionEnv:
     def step_fine_base(self, action: str) -> tuple[bool, LocalPose]:
         candidate = self.predict_fine_action(action)
         if not self._is_short_segment_safe(self.pose, candidate):
+            self.last_move_path_xy = []
+            self.last_move_distance_m = 0.0
             return False, self.pose
+        dist = math.hypot(candidate.x - self.pose.x, candidate.y - self.pose.y)
+        self.last_move_path_xy = [(self.pose.x, self.pose.y), (candidate.x, candidate.y)]
+        self.last_move_distance_m = dist
+        if dist > 1e-6:
+            self.total_travel_distance_m += dist
+            self.executed_path_xy.append((candidate.x, candidate.y))
         self.pose = candidate
         return True, self.pose
 
@@ -462,18 +525,52 @@ class LocalInspectionEnv:
         return self.set_zoom(self.zoom_config.scale_zoom(self.pose.zoom, multiplier))
 
     def move_to_pose(self, target_pose: LocalPose) -> tuple[bool, LocalPose]:
-        """Safely relocate robot to a snapshot or frontier pose within the local safe zone."""
+        """Plan and execute a collision-free local path to target_pose, recording real travel distance."""
         sanitized = self._sanitize_pose(target_pose)
         if not self.is_pose_safe(sanitized):
+            self.last_move_path_xy = []
+            self.last_move_distance_m = 0.0
             return False, self.pose
-        if math.hypot(sanitized.x - self.pose.x, sanitized.y - self.pose.y) > 0.2:
-            if not self.safety_map.has_local_safe_path(
-                (self.pose.x, self.pose.y),
-                (sanitized.x, sanitized.y),
-                self.equipment_center_xy,
-                self.local_radius_m,
-            ):
-                return False, self.pose
+        straight_dist = math.hypot(sanitized.x - self.pose.x, sanitized.y - self.pose.y)
+        if straight_dist <= 0.05:
+            self.last_move_path_xy = [(self.pose.x, self.pose.y), (sanitized.x, sanitized.y)]
+            self.last_move_distance_m = straight_dist
+            self.total_travel_distance_m += straight_dist
+            self.pose = sanitized
+            return True, self.pose
+
+        waypoints = self.safety_map.plan_local_safe_path(
+            (self.pose.x, self.pose.y),
+            (sanitized.x, sanitized.y),
+            self.equipment_center_xy,
+            self.local_radius_m,
+        )
+        if waypoints is None:
+            self.last_move_path_xy = []
+            self.last_move_distance_m = 0.0
+            return False, self.pose
+
+        # Verify every intermediate waypoint stays inside the local safety zone and free space.
+        path_dist = 0.0
+        for p_a, p_b in zip(waypoints[:-1], waypoints[1:]):
+            seg_len = math.hypot(p_b[0] - p_a[0], p_b[1] - p_a[1])
+            steps = max(1, int(math.ceil(seg_len / max(self.path_step_check_m, 0.05))))
+            for s_idx in range(1, steps + 1):
+                t = s_idx / steps
+                ix = p_a[0] + t * (p_b[0] - p_a[0])
+                iy = p_a[1] + t * (p_b[1] - p_a[1])
+                cell = self.safety_map.world_to_cell(ix, iy)
+                if not self.in_local_zone(ix, iy) or cell is None or not self.safety_map.any_heading_free_mask[cell]:
+                    self.last_move_path_xy = []
+                    self.last_move_distance_m = 0.0
+                    return False, self.pose
+            path_dist += seg_len
+
+        self.last_move_path_xy = waypoints
+        self.last_move_distance_m = path_dist
+        self.total_travel_distance_m += path_dist
+        for wp in waypoints[1:]:
+            self.executed_path_xy.append(wp)
         self.pose = sanitized
         return True, self.pose
 

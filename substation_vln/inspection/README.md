@@ -1,6 +1,6 @@
 # 巡视任务编排
 
-`src/tasks/` 校验起点、途经点、目标设备与运动模式。配置中的任务指令位于 `configs/run_natural_language_route.yaml`。从仓库根目录运行。
+`src/tasks/` 校验起点、途经点、目标设备与运动模式。配置中的任务指令与 DeepSeek 参数统一位于 [configs/inspection.yaml](../configs/inspection.yaml)。从仓库根目录运行。
 
 ```bash
 # 需要 DEEPSEEK_API_KEY 或本地 .secrets/deepseek_api_key

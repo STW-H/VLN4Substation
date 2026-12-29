@@ -13,4 +13,4 @@ python substation_vln/global_navigation/tools/run_region_goal_astar.py \
 - [plan_route](src/planner/global_planner.py) 接收起点、途经点、设备和已加载地图，返回分段路线、终点相机参数及绘图坐标。它可脱离 DeepSeek 和仿真环境单独调用。
 - `src/astar/` 提供基线算法，交互测试入口为 `tools/run_baseline_astar.py`。它需要地图中存在巡视点。
 
-三种模式共用 `configs/modes/`。改变代价图参数后重新建图，改变机身或相机约束后重新生成目标区域。详见[算法设计](docs/improved_astar_technical_design.md)。
+全局导航配置统一位于 [configs/global_navigation.yaml](../configs/global_navigation.yaml)，三种模式共用 [configs/modes/](../configs/modes/)，站点共享路径与硬件位于 [configs/sites/220kv_erfeishan.yaml](../configs/sites/220kv_erfeishan.yaml)。改变代价图参数后重新建图，改变机身或相机约束后重新生成目标区域。详见[算法设计](../docs/global_navigation_design.md)。
